@@ -12,7 +12,7 @@ import java.nio.file.Path;
 
 /**
  * The policy a session in the visual game plays with: the given file if it is usable, else the trained policy shipped
- * inside the mod, else the hand-written one.
+ * inside the mod, else the hand-written one. The name {@code manual} asks for the hand-written one.
  *
  * @param problem why the policy that was asked for is not the one in use, or null
  */
@@ -21,6 +21,7 @@ record PolicyChoice(Policy policy, String problem) {
 
     /** @param required whether the file was asked for by name, so that its absence is a problem too */
     static PolicyChoice from(Path file, boolean required) {
+        if (required && file.toString().equals("manual")) return new PolicyChoice(new ManualPolicy(), null);
         PolicyChoice fallback = bundled();
         if (!Files.exists(file)) {
             return required ? new PolicyChoice(fallback.policy, "no policy file " + file) : fallback;

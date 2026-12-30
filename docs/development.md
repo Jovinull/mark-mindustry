@@ -34,7 +34,7 @@ The first build downloads three official game files, about 120 MB, and checks th
 | --- | --- |
 | `play` | `sector:<name>` for the campaign, `map:serpulo/<name>` for a single match, `file:<path>` for a map file |
 | `mode` | `DEVELOPMENT` (default), `TRAINING` or `EVALUATION` |
-| `policy` | policy file to play with, instead of the one that comes with the mod |
+| `policy` | policy file to play with, or `manual`, instead of the one that comes with the mod |
 | `goals` | exit after this many goals; 0 plays until the time is up |
 | `timeout` | seconds before giving up, 600 by default |
 | `agent` | `false` plays without the agent, to compare performance |
