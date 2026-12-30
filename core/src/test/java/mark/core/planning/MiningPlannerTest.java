@@ -29,7 +29,7 @@ class MiningPlannerTest {
         assertNull(result.failure());
         Blueprint blueprint = result.blueprint();
         assertNull(FlowOracle.flowProblem(map, blueprint));
-        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of()));
+        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of(), TestMap::block));
         return blueprint;
     }
 
@@ -47,7 +47,7 @@ class MiningPlannerTest {
         assertEquals(9, blueprint.conveyors().size(), () -> "detour: " + blueprint.conveyors());
         assertTrue(blueprint.conveyors().stream().allMatch(c -> c.y() == 1 && c.rotation() == 0));
         assertEquals(0.2f, blueprint.expectedRate(), 1e-6);
-        assertEquals(blueprint.conveyors().size() + 2 * 5, blueprint.cost()[TestMap.COPPER]);
+        assertEquals(blueprint.conveyors().size() + 2 * 5, blueprint.cost().get(TestMap.COPPER));
     }
 
     @Test
@@ -99,7 +99,7 @@ class MiningPlannerTest {
         Blueprint blueprint = sound(map, planner.plan(map.request(SMALL_DRILL)));
         assertEquals(List.of(), blueprint.conveyors());
         assertEquals(2, blueprint.drills().size());
-        assertEquals(10, blueprint.cost()[TestMap.COPPER]);
+        assertEquals(10, blueprint.cost().get(TestMap.COPPER));
     }
 
     @Test
@@ -124,16 +124,16 @@ class MiningPlannerTest {
         Blueprint rich = sound(map, planner.plan(map.request(SMALL_DRILL)));
         Blueprint poor = sound(map, planner.plan(map.request(SMALL_DRILL, stock(0), 6, 150, List.of(), List.of())));
         // The budget is a preference, not a hard limit: the shortage is left to be gathered.
-        assertTrue(poor.cost()[TestMap.COPPER] <= rich.cost()[TestMap.COPPER]);
-        assertTrue(poor.cost()[TestMap.COPPER] > 0);
+        assertTrue(poor.cost().get(TestMap.COPPER) <= rich.cost().get(TestMap.COPPER));
+        assertTrue(poor.cost().get(TestMap.COPPER) > 0);
     }
 
     @Test
     void aLineThatCannotBePaidShrinksUntilItCan() {
         Blueprint full = sound(STRAIGHT, planner.plan(STRAIGHT.request(SMALL_DRILL)));
-        int budget = full.cost()[TestMap.COPPER] - 1;
+        int budget = full.cost().get(TestMap.COPPER) - 1;
         Blueprint small = sound(STRAIGHT, planner.plan(STRAIGHT.requestWithin(SMALL_DRILL, stock(budget))));
-        assertTrue(small.cost()[TestMap.COPPER] <= budget);
+        assertTrue(small.cost().get(TestMap.COPPER) <= budget);
         assertTrue(small.drills().size() < full.drills().size());
         assertTrue(small.expectedRate() > 0);
     }
@@ -219,9 +219,9 @@ class MiningPlannerTest {
         assertTrue(result.success(), () -> "failed: " + result.failure());
         Blueprint blueprint = result.blueprint();
         assertNull(FlowOracle.flowProblem(map, blueprint));
-        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of(old)));
+        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of(old), TestMap::block));
         assertTrue(blueprint.conveyors().contains(old), () -> "gap not used: " + blueprint.conveyors());
-        assertEquals(blueprint.conveyors().size() - 1 + 5, blueprint.cost()[TestMap.COPPER]);
+        assertEquals(blueprint.conveyors().size() - 1 + 5, blueprint.cost().get(TestMap.COPPER));
     }
 
     @Test
@@ -248,7 +248,7 @@ class MiningPlannerTest {
             List.of(old)));
         assertTrue(result.success());
         assertEquals(List.of(old), result.blueprint().drills());
-        assertEquals(result.blueprint().conveyors().size(), result.blueprint().cost()[TestMap.COPPER]);
+        assertEquals(result.blueprint().conveyors().size(), result.blueprint().cost().get(TestMap.COPPER));
     }
 
     @Test

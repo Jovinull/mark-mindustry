@@ -4,6 +4,7 @@ import mark.core.TestMap;
 import mark.core.action.ActionResult;
 import mark.core.action.GameAction;
 import mark.core.action.GamePort;
+import mark.core.contract.Amounts;
 import mark.core.contract.BlockSpec;
 import mark.core.contract.BuildingView;
 import mark.core.contract.Observation;
@@ -27,7 +28,8 @@ final class FakeWorld implements GamePort {
 
     final TestMap map;
     long tick;
-    final int[] stock = TestMap.stock(200);
+    final int[] stock = TestMap.stock(200).toArray();
+    private int delivered;
     final Map<Integer, BuildingView> buildings = new LinkedHashMap<>();
     final List<PlayerView.PlanView> plans = new ArrayList<>();
     final List<GameAction> actions = new ArrayList<>();
@@ -69,9 +71,9 @@ final class FakeWorld implements GamePort {
             }
         }
         PlayerView player = new PlayerView(true, "alpha", x, y, true, 40, 8, 40, 1, mining, plans);
-        return map.observation(tick, stock, List.copyOf(buildings.values()), player,
+        return map.observation(tick, Amounts.of(stock), TestMap.stock(delivered), List.copyOf(buildings.values()), player,
             new Terrain(map.width, map.height, tick, flags, map.ore.clone()),
-            List.of(TestMap.CONVEYOR, TestMap.BIG_DRILL));
+            List.of(TestMap.CONVEYOR, TestMap.BIG_DRILL), List.of());
     }
 
     private static BlockSpec spec(String name) {
@@ -92,8 +94,8 @@ final class FakeWorld implements GamePort {
                 plans.remove(0);
                 return;
             }
-            if (stock[0] < spec.cost()[0]) return;
-            stock[0] -= spec.cost()[0];
+            if (stock[0] < spec.cost().get(0)) return;
+            stock[0] -= spec.cost().get(0);
             buildings.put(tile, new BuildingView(plan.x(), plan.y(), spec.name(), spec.size(), plan.rotation(),
                 Relation.OWN, false, 1, 1, 0));
         }
@@ -101,17 +103,37 @@ final class FakeWorld implements GamePort {
     }
 
     private void deliver() {
-        for (BuildingView drill : buildings.values()) {
+        for (BuildingView drill : List.copyOf(buildings.values())) {
             if (!drill.block().equals(TestMap.BIG_DRILL.name())) continue;
             Placement p = new Placement(drill.block(), drill.size(), drill.x(), drill.y(), 0, false);
-            if (buildings.values().stream().anyMatch(b -> b.block().equals("conveyor") && p.touches(b.x(), b.y())
-                && reachesCore(b))) {
-                long ore = p.tiles(map.width).stream().filter(t -> map.ore[t] == TestMap.COPPER).count();
-                fraction += TICKS_PER_OBSERVATION * ore / 600.0;
-            }
+            BuildingView outlet = buildings.values().stream().filter(b -> b.block().equals("conveyor")
+                && p.touches(b.x(), b.y()) && reachesCore(b)).findFirst().orElse(null);
+            long ore = outlet == null ? 0 : p.tiles(map.width).stream().filter(t -> map.ore[t] == TestMap.COPPER).count();
+            fraction += TICKS_PER_OBSERVATION * ore / 600.0;
+            put(new BuildingView(drill.x(), drill.y(), drill.block(), drill.size(), 0, Relation.OWN, false, 1, 1, 0,
+                ore > 0 ? BuildingView.Activity.WORKING : BuildingView.Activity.BLOCKED, ore / 10f, -1, List.of(), -1));
+            if (ore > 0) carry(outlet);
         }
         stock[0] += (int) fraction;
+        delivered += (int) fraction;
         fraction -= (int) fraction;
+    }
+
+    private void put(BuildingView building) {
+        buildings.put(building.x() + building.y() * map.width, building);
+    }
+
+    /** Leaves an item on every conveyor from here to the core. */
+    private void carry(BuildingView from) {
+        for (BuildingView at = from; at != null; at = next(at)) {
+            put(new BuildingView(at.x(), at.y(), at.block(), 1, at.rotation(), Relation.OWN, false, 1, 1, 1));
+        }
+    }
+
+    private BuildingView next(BuildingView conveyor) {
+        int fx = conveyor.x() + Terrain.DX[conveyor.rotation()];
+        int fy = conveyor.y() + Terrain.DY[conveyor.rotation()];
+        return map.cores.get(0).covers(fx, fy) ? null : buildings.get(fx + fy * map.width);
     }
 
     private boolean reachesCore(BuildingView conveyor) {

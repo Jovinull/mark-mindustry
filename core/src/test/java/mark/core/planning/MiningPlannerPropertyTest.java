@@ -55,7 +55,7 @@ class MiningPlannerPropertyTest {
 
     private static void verify(long seed, TestMap map, BlockSpec drill, Blueprint blueprint) {
         String context = "seed " + seed + " " + drill.name();
-        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of()), context);
+        assertEquals(List.of(), BlueprintValidator.check(blueprint, map.terrain(), map.cores, List.of(), TestMap::block), context);
         assertEquals(null, FlowOracle.flowProblem(map, blueprint), context);
         Set<Integer> used = new HashSet<>();
         for (Placement p : blueprint.placements()) {
@@ -69,8 +69,8 @@ class MiningPlannerPropertyTest {
         assertFalse(blueprint.drills().isEmpty(), context);
         assertTrue(blueprint.drills().size() <= 6, context);
         for (Placement placed : blueprint.drills()) assertTrue(FlowOracle.usable(map, placed), context + placed);
-        int cost = blueprint.conveyors().size() + blueprint.drills().size() * drill.cost()[0];
-        assertEquals(cost, blueprint.cost()[0], context);
+        int cost = blueprint.conveyors().size() + blueprint.drills().size() * drill.cost().get(0);
+        assertEquals(cost, blueprint.cost().get(0), context);
     }
 
     private static void mutations(long seed, TestMap map, Blueprint blueprint) {
@@ -87,7 +87,7 @@ class MiningPlannerPropertyTest {
         reported(seed, map, "rotate " + i, blueprint, rotated, blueprint.drills());
         List<Placement> removed = new ArrayList<>(belt);
         removed.remove(i);
-        Blueprint mutant = new Blueprint("copper", removed, blueprint.drills(), blueprint.cost(), 1);
+        Blueprint mutant = Blueprint.mine("copper", removed, blueprint.drills(), blueprint.cost(), 1);
         // Removing the first conveyor may leave a sound line when its drills have another outlet.
         if (i > 0 || FlowOracle.flowProblem(map, mutant) != null) {
             reported(seed, map, "remove " + i, blueprint, removed, blueprint.drills());
@@ -96,8 +96,8 @@ class MiningPlannerPropertyTest {
 
     private static void reported(long seed, TestMap map, String what, Blueprint base, List<Placement> belt,
                                  List<Placement> drills) {
-        Blueprint mutant = new Blueprint(base.item(), belt, drills, base.cost(), base.expectedRate());
-        assertFalse(BlueprintValidator.check(mutant, map.terrain(), map.cores, List.of()).isEmpty(),
+        Blueprint mutant = Blueprint.mine(base.product(), belt, drills, base.cost(), base.expectedRate());
+        assertFalse(BlueprintValidator.check(mutant, map.terrain(), map.cores, List.of(), TestMap::block).isEmpty(),
             "seed " + seed + " undetected mutation: " + what);
     }
 

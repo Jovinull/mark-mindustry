@@ -35,14 +35,18 @@ public final class BlueprintValidator {
     /** What each tile holds once everything is built. */
     private final Map<Integer, Placement> layout = new HashMap<>();
 
-    private BlueprintValidator(Site site) {
+    /** Names of the items by index, or null when only the geometry of the belts is to be checked. */
+    private final List<String> names;
+
+    private BlueprintValidator(Site site, List<String> names) {
         this.site = site;
         this.terrain = site.terrain;
+        this.names = names;
     }
 
     /** Problems found, in plain words; empty for a sound blueprint. */
-    public static List<String> check(Blueprint blueprint, Site site) {
-        BlueprintValidator validator = new BlueprintValidator(site);
+    public static List<String> check(Blueprint blueprint, Site site, List<String> itemNames) {
+        BlueprintValidator validator = new BlueprintValidator(site, itemNames);
         validator.run(blueprint);
         return validator.problems;
     }
@@ -50,7 +54,7 @@ public final class BlueprintValidator {
     /** A mine on empty ground. */
     public static List<String> check(Blueprint blueprint, Terrain terrain, List<CoreView> cores,
                                      List<Placement> standing, Function<String, BlockSpec> blocks) {
-        return check(blueprint, new Site(terrain, cores, standing, List.of(), List.of(), blocks));
+        return check(blueprint, new Site(terrain, cores, standing, List.of(), List.of(), blocks), null);
     }
 
     private BlockSpec.Kind kind(Placement placement) {
@@ -115,16 +119,6 @@ public final class BlueprintValidator {
         return names == null ? -1 : names.indexOf(item);
     }
 
-    private List<String> names;
-
-    /** Checks the items of machines too. Without the names, only the geometry of the belts is checked. */
-    public static List<String> check(Blueprint blueprint, Site site, List<String> itemNames) {
-        BlueprintValidator validator = new BlueprintValidator(site);
-        validator.names = itemNames;
-        validator.run(blueprint);
-        return validator.problems;
-    }
-
     private void checkSection(Section section, Blueprint blueprint) {
         List<Placement> belt = section.belt();
         for (int i = 0; i < belt.size(); i++) {
@@ -182,8 +176,9 @@ public final class BlueprintValidator {
 
     private void leads(Placement block, int x, int y, Placement following, String item) {
         if (following == null) {
-            boolean welcome = names == null ? core(x, y) || at(x, y) != null && at(x, y).size() > 0
-                && kind(at(x, y)) != BlockSpec.Kind.CONVEYOR : consumes(x, y, item);
+            boolean machine = at(x, y) != null && (kind(at(x, y)) == BlockSpec.Kind.FACTORY
+                || kind(at(x, y)) == BlockSpec.Kind.GENERATOR);
+            boolean welcome = names == null ? core(x, y) || machine : consumes(x, y, item);
             if (!welcome) problems.add("belt misses its destination at " + block);
         } else if (following.x() != x || following.y() != y) {
             problems.add("belt broken at " + block);

@@ -3,6 +3,7 @@ package mark.core.task;
 import mark.core.TestMap;
 import mark.core.action.ActionResult;
 import mark.core.action.GameAction;
+import mark.core.contract.Amounts;
 import mark.core.contract.BuildingView;
 import mark.core.contract.Observation;
 import mark.core.contract.PlayerView;
@@ -21,7 +22,9 @@ final class FakeContext implements TaskContext {
         ".......CCC",
         ".......CCC");
     long tick;
-    int[] stock = TestMap.stock(100);
+    Amounts stock = TestMap.stock(100);
+    /** What the game counted as brought to the core. */
+    int delivered;
     final List<BuildingView> buildings = new ArrayList<>();
     final List<PlayerView.PlanView> plans = new ArrayList<>();
     final List<GameAction> actions = new ArrayList<>();
@@ -31,7 +34,7 @@ final class FakeContext implements TaskContext {
     float y = 1;
     TilePos mining;
 
-    final Blueprint blueprint = new Blueprint("copper",
+    final Blueprint blueprint = Blueprint.mine("copper",
         List.of(belt(1), belt(2), belt(3), belt(4), belt(5), belt(6)),
         List.of(Placement.of(TestMap.SMALL_DRILL, 0, 2, 0)), TestMap.stock(11), 1);
 
@@ -41,6 +44,18 @@ final class FakeContext implements TaskContext {
 
     void build(Placement p) {
         buildings.add(new BuildingView(p.x(), p.y(), p.block(), p.size(), p.rotation(), Relation.OWN, false, 1, 1, 0));
+    }
+
+    /** Sets what the meters of the line show: the rate of its drill and the items on its last conveyor. */
+    void meters(float rate, int waiting) {
+        Placement drill = blueprint.drills().get(0);
+        Placement last = blueprint.conveyors().get(blueprint.conveyors().size() - 1);
+        destroy(drill);
+        destroy(last);
+        buildings.add(new BuildingView(drill.x(), drill.y(), drill.block(), drill.size(), 0, Relation.OWN, false, 1, 1, 0,
+            rate > 0 ? BuildingView.Activity.WORKING : BuildingView.Activity.STARVED, rate, -1, List.of(), -1));
+        buildings.add(new BuildingView(last.x(), last.y(), last.block(), 1, last.rotation(), Relation.OWN, false, 1, 1,
+            waiting));
     }
 
     void destroy(Placement p) {
@@ -53,8 +68,9 @@ final class FakeContext implements TaskContext {
 
     @Override
     public Observation obs() {
-        return map.observation(tick, stock, buildings,
-            new PlayerView(true, "alpha", x, y, true, 27, 8, 27, 1, mining, plans));
+        return map.observation(tick, stock, TestMap.stock(delivered), buildings,
+            new PlayerView(true, "alpha", x, y, true, 27, 8, 27, 1, mining, plans), map.terrain(), TestMap.BLOCKS,
+            List.of());
     }
 
     @Override

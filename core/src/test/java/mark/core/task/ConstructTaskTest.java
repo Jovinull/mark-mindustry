@@ -62,12 +62,12 @@ class ConstructTaskTest {
 
     @Test
     void reportsAShortageOnceNothingProgresses() {
-        context.stock = new int[4];
+        context.stock = mark.core.TestMap.stock();
         assertEquals(Outcome.Kind.RUNNING, at(0).kind());
         assertEquals(Outcome.Kind.RUNNING, at(90).kind());
         Outcome outcome = at(91);
         assertEquals(Outcome.Kind.NEEDS_ITEMS, outcome.kind());
-        assertEquals(6 + 5, outcome.shortage()[0]);
+        assertEquals(6 + 5, outcome.shortage().get(0));
     }
 
     @Test
@@ -103,7 +103,7 @@ class ConstructTaskTest {
     @Test
     void shortageOfTheLastBlockIsReported() {
         context.blueprint.conveyors().forEach(context::build);
-        context.stock = new int[4];
+        context.stock = mark.core.TestMap.stock();
         at(0);
         assertEquals(Outcome.Kind.NEEDS_ITEMS, at(200).kind());
     }

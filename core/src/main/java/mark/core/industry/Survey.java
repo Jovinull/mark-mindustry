@@ -46,6 +46,8 @@ final class Survey {
     /** Pieces that belong to no working installation: the agent's own remains and the ruins of others. */
     final List<Placement> reusable;
     private final Memory.Snapshot memory;
+    /** The terrain as it would be without the reusable pieces. */
+    private final Terrain cleared;
     private final int[] distance;
     private Surroundings surroundings;
 
@@ -56,6 +58,10 @@ final class Survey {
         List<Placement> idle = new ArrayList<>(memory.abandoned());
         idle.addAll(ruins());
         this.reusable = List.copyOf(idle);
+        Set<Integer> freed = new HashSet<>();
+        for (Placement piece : reusable) freed.addAll(piece.tiles(terrain.width));
+        memory.blockedTiles().forEach(freed::remove);
+        this.cleared = freed.isEmpty() ? terrain : terrain.withFreed(freed);
         this.distance = distances();
     }
 
@@ -87,7 +93,7 @@ final class Survey {
                     int ny = y + Terrain.DY[side];
                     if (!terrain.known(nx, ny)) continue;
                     int next = terrain.index(nx, ny);
-                    int cost = at + (terrain.buildable(next) ? 1 : OBSTACLE);
+                    int cost = at + (cleared.buildable(next) ? 1 : OBSTACLE);
                     if (cost < best[next]) {
                         best[next] = cost;
                         buckets.get(cost % (OBSTACLE + 1)).add(next);
@@ -108,7 +114,7 @@ final class Survey {
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int tile = y * w + x;
-                int here = terrain.ore(tile) == item && terrain.buildable(tile) ? 1 : 0;
+                int here = terrain.ore(tile) == item && cleared.buildable(tile) ? 1 : 0;
                 any |= here == 1;
                 sum[(y + 1) * (w + 1) + x + 1] = here + sum[y * (w + 1) + x + 1] + sum[(y + 1) * (w + 1) + x]
                     - sum[y * (w + 1) + x];
@@ -120,7 +126,7 @@ final class Survey {
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int tile = y * w + x;
-                if (terrain.ore(tile) != item || !terrain.buildable(tile) || distance[tile] == FAR) continue;
+                if (terrain.ore(tile) != item || !cleared.buildable(tile) || distance[tile] == FAR) continue;
                 int x0 = Math.max(0, x - WINDOW), x1 = Math.min(w, x + WINDOW + 1);
                 int y0 = Math.max(0, y - WINDOW), y1 = Math.min(h, y + WINDOW + 1);
                 int tiles = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];

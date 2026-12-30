@@ -47,9 +47,18 @@ class GatherAndResearchTaskTest {
     }
 
     @Test
-    void failsWhenThereIsNoOreForTheItem() {
-        context.stock = TestMap.stock(50);
-        assertEquals("nothing_to_gather", new GatherTask(TestMap.stock(0, 5)).step(context).reason());
+    void waitsForWhatOnlyMachinesBringAsLongAsItKeepsComing() {
+        context.stock = TestMap.stock(50, 0);
+        GatherTask waiting = new GatherTask(TestMap.stock(0, 5));
+        assertEquals(Outcome.Kind.RUNNING, waiting.step(context).kind());
+        context.tick = 2000;
+        context.stock = TestMap.stock(50, 1);
+        assertEquals(Outcome.Kind.RUNNING, waiting.step(context).kind());
+        context.tick = 4000;
+        assertEquals(Outcome.Kind.RUNNING, waiting.step(context).kind());
+        context.tick = 4701;
+        assertEquals("nothing_to_gather", waiting.step(context).reason());
+        assertTrue(context.actions.isEmpty());
     }
 
     @Test
@@ -79,7 +88,7 @@ class GatherAndResearchTaskTest {
         ResearchContext poor = new ResearchContext(TestMap.stock(1));
         Outcome outcome = new ResearchTask("locked").step(poor);
         assertEquals(Outcome.Kind.NEEDS_ITEMS, outcome.kind());
-        assertEquals(30, outcome.shortage()[0]);
+        assertEquals(30, outcome.shortage().get(0));
         assertTrue(poor.actions.isEmpty());
         ResearchContext refused = new ResearchContext(TestMap.stock(100));
         refused.answer = ActionResult.rejected(RejectReason.NOT_RESEARCHABLE);

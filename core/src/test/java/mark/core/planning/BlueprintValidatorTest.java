@@ -23,8 +23,8 @@ class BlueprintValidatorTest {
     }
 
     private List<String> check(List<Placement> conveyors, List<Placement> drills, List<Placement> standing) {
-        return BlueprintValidator.check(new Blueprint("copper", conveyors, drills, TestMap.stock(), 1),
-            map.terrain(), map.cores, standing);
+        return BlueprintValidator.check(Blueprint.mine("copper", conveyors, drills, TestMap.stock(), 1),
+            map.terrain(), map.cores, standing, TestMap::block);
     }
 
     private void assertReports(String fragment, List<String> problems) {
@@ -45,7 +45,7 @@ class BlueprintValidatorTest {
         assertReports("leaves the map", check(line, List.of(drill(0, 3)), List.of()));
         assertReports("overlaps", check(line, List.of(drill(1, 2)), List.of()));
         assertReports("no outlet", check(line, List.of(drill(0, 0)), List.of()));
-        assertReports("misses the core", check(line.subList(0, 5), List.of(drill(0, 2)), List.of()));
+        assertReports("misses its destination", check(line.subList(0, 5), List.of(drill(0, 2)), List.of()));
         assertReports("belt reverses", check(List.of(belt(1, 2, 0), belt(2, 2, 2)), List.of(drill(0, 2)), List.of()));
     }
 
