@@ -3,10 +3,11 @@
 ```
             core  (pure Java, knows nothing about the game's classes)
   ┌──────────────────────────────────────────────────────────────────┐
-  │  MarkKernel: perceive → choose goal → plan → execute → verify    │
-  │     │                │            │          │          │        │
-  │  Observation    AgentModule      HTN       Task     telemetry    │
-  │  (snapshot)     (industry)    + planners           + memory      │
+  │                          MarkKernel                              │
+  │  perceive → propose → choose → plan → execute → measure          │
+  │     │          │         │       │        │        │             │
+  │ Observation Industry  Commander planners Tasks   Ledger,         │
+  │ (snapshot)  Module    + Policy                   Memory          │
   └──────┬─────────────────────────────────────────────────┬─────────┘
          │ observe()                             execute(GameAction)
   ┌──────┴─────────────────────────────────────────────────┴─────────┐
@@ -14,87 +15,80 @@
   └──────┬───────────────────────────────────────────────────┬───────┘
          │                                                   │
    mod/mark.client                                       lab/mark.lab
-   visual game: keys, overlay,                  the same game without a window:
-   research screen, unattended runs             fixed steps, seeds, accelerated
+   visual game: keys, panel,                     the same game without a window:
+   research screen, unattended runs              matches, audit, training, tests
 ```
 
 | Module | Contents | Depends on |
 | --- | --- | --- |
-| `core` | The agent: contract, planners, tasks, memory, telemetry | nothing |
+| `core` | The agent: contract, strategy, planners, tasks, measurement, memory | nothing |
 | `mod` | `mark.game` adapts the game to the contract; `mark.client` binds it to the visual game | `core`, the game |
-| `lab` | Headless harness, generated maps, experiments and integration tests | `core`, `mod`, the server build of the game |
+| `lab` | Matches without a window, generated maps, the auditor, training and evaluation | `core`, `mod`, the server build of the game |
 | `check` | A second mod that presses the real keys in the visual game to test the controls | the game |
 
-Only one file is installed, `mark-mindustry.jar`, holding `core` and `mod`. The agent runs inside the game's process. The
-`lab` and `check` modules are never shipped.
+Only `mark-mindustry.jar` is installed. It holds `core` and `mod` and runs inside the game's process.
 
-## One decision
+## Eight steps, eight owners
 
-The kernel is called every 10 game ticks (six times per second).
+| Step | Owner | What it may not do |
+| --- | --- | --- |
+| 1. Observe | `ObservationBuilder` | show what the player cannot see |
+| 2. Propose projects | `IndustryModule` | rank them |
+| 3. Choose | `Commander` with a `Policy` | know the map, or design anything |
+| 4. Plan | HTN and the planners | touch the game; they see one snapshot |
+| 5. Validate | `BlueprintValidator`, then the game's own rules | share code with the planners |
+| 6. Execute | the tasks | give an order the player could not give |
+| 7. Measure | `Ledger` and `Meter` | credit an estimate |
+| 8. Learn | the laboratory, between matches | change a policy during a match |
 
-1. **Perceive.** `ObservationBuilder` takes an immutable snapshot. It is the only place that decides what the agent may
-   know; everything hidden by the fog is removed there. Terrain is cached and updated from the game's tile events.
-2. **Choose.** Every `AgentModule` proposes goals with a utility from 0 to 1. The industry module multiplies the
-   importance of the item, how little of it is in stock and how little of it is being produced. A goal that failed waits
-   a minute before it can be chosen again.
-3. **Plan.** The module turns the goal into a list of tasks. In the visual game this happens in a low-priority thread that
-   works only on the snapshot, so a long search never freezes a frame. The world moves on meanwhile, so the finished plan
-   is checked against the live game before use.
-4. **Execute.** The current task looks at the newest snapshot and issues actions.
-5. **Verify.** A line counts as done only after the core has received the expected flow. What already arrived without the
-   line is subtracted: the agent knows the measured rate of its own lines, and when any other machine touches the core it
-   measures the inflow for 20 seconds before building. If the core is full, no flow can be seen; the line is then kept
-   and logged as `core_full_unverified`.
+**Observation.** Snapshots are immutable. Terrain and buildings are updated from the game's events, and only the parts that
+changed are copied, so a base of 20 thousand buildings costs a few milliseconds. The kernel runs every 10 game ticks.
 
-## Planning a line
+**Projects.** A project is one of: mine, factory, feed a factory, power, upgrade, extend, repair, reclaim, gather by hand,
+wait. Every one comes with an estimate of its price, yield, duration and distance.
 
-`IndustryDomain` is an HTN. A line needs its blocks to be available, its price in the core, construction and verification.
-Each need has alternatives, such as "already unlocked" or "gather and research", so the same network gives two tasks in a
-sandbox match and seven in a new campaign.
+**Choice.** The commander describes every project with the same general features and lets the policy score them. It looks
+again every five seconds while a project is under way, and may switch: the project left behind is suspended, and what
+stands of it counts as progress when it is proposed again. A project that failed waits before it can return. The panel and
+the log show the choice and the features that decided it. [How the agent learns](learning.md) describes the policies.
 
-`MiningPlanner` designs the line:
+**Planning.** It runs in a low-priority thread, so a long search never freezes a frame. As the world moves on meanwhile, the
+finished plan is checked against the live game before use.
 
-1. `OreCounter` applies the game's own rule for which ore a drill extracts from mixed tiles, giving every useful position.
-2. `RouteField` runs Dijkstra once from the core outwards over (tile, direction) states, with a price for turns and for
-   covering ore. One search yields the best route from every tile.
-3. For the 96 most promising starting points it adds drills along the route, richest first, up to the capacity of the
-   conveyor.
-4. Each candidate is scored by what it delivers in four minutes minus its price. Missing materials weigh more. Drills are
-   dropped until the line costs no more than can be obtained, and pieces that already stand are free. Drills are never
-   placed next to a machine of another line, or of the human player, because they would push ore into it.
+| Question | Method |
+| --- | --- |
+| Which steps does a project need? | hierarchical task network (`IndustryDomain`) |
+| How do items get there? | `RouteField`: one Dijkstra search backwards from the destination gives the best belt from every tile, with junctions through other belts and bridges over obstacles |
+| Where do the drills go? | `MiningPlanner`: the best starting points of a trunk belt, with drills added greedily, richest first |
+| Where does a factory go? | `FactoryPlanner`: sites ranked by distance to the ores; the best ones are designed completely, with one mine per input, the way out and the power |
+| Where does power come from? | `PowerPlanner`: generators fed directly by drills on a fuel field, and a best-first search for the chain of nodes |
 
-`BlueprintValidator` then checks the result independently: every conveyor leads to the next, the last one feeds the core,
-every drill touches the line, and nothing overlaps.
+**Execution by reconciliation.** `ConstructTask` follows no script. It compares the blueprint with what stands and orders
+what is missing, a few pieces at a time and within reach. Lost orders, destroyed pieces and interruptions therefore need no
+special handling.
 
-## Execution by reconciliation
-
-`ConstructTask` does not follow a script. At each decision it compares the blueprint with what stands and orders only what
-is missing, a few pieces at a time and within reach. Lost orders, destroyed pieces and pauses therefore need no special
-handling. It fails, naming the culprits, when a tile is taken, when an order is refused repeatedly, or when as many pieces
-have been destroyed as the whole line has.
-
-After a failure, the pieces that still stand become free material for the next plan. Tiles that refused construction and
-drills that delivered nothing are avoided for two minutes. After four failed attempts the goal is abandoned.
+**Measurement.** A new line counts only after its own last belt has delivered the expected flow; what arrives by other ways
+is not credited to it. Later the `Ledger` keeps measuring every installation. One that yields less than it did is examined:
+a machine can lack input or power, or be blocked, and each has its own remedy.
 
 ## Memory
 
-One JSON file per world keeps the finished lines, their measured rate and the unfinished draft. On loading, each entry is
-compared with the world: whatever no longer stands is either repaired or forgotten. This is what lets the agent continue
-after the game restarts. A line returns only when most of it still stands, and a memory from a much later moment than the
-game's own clock belongs to another match on the same map: it is discarded. A damaged file is reported and ignored.
+One JSON file per world, experiment and policy keeps the installations, their measured rates and unfinished drafts. On
+loading, each entry is compared with the world: what no longer stands is repaired or forgotten. Matches of training and
+evaluation share nothing. A damaged file is reported and ignored.
 
 ## Safety
 
-- The kernel stops by itself after three consecutive internal errors, or when no core is left, and releases the unit.
-- Pausing or stopping cancels the plans the agent queued, stops mining and ends movement. Plans queued by the human stay.
-  The game remembers the plans of a dead unit and hands them to the next one, so they are withdrawn from there too.
+- The kernel stops by itself after three consecutive internal errors, or when no core is left, and releases the unit. An
+  error in the planners costs the project, not the match.
+- Pausing or stopping withdraws the plans the agent queued, stops mining and ends movement. The human's own plans stay.
 - A movement key pauses the agent at once. When the human holds construction back with the game's own key, the agent
-  pauses instead of overriding it.
+  pauses.
 - An evaluation ends when the rules, the difficulty or the fog change, or when its log can no longer be written.
-- Every order, refusal, failure and plan goes to an event log, one JSON object per line.
+- The agent dismantles only what it built, or ruins that belong to nobody.
+- Every choice, order, refusal, failure and plan goes to an event log, one JSON object per line.
 
 ## Where the next modules fit
 
-Economy, energy, defence, units, research, exploration and campaign are future `AgentModule`s: they propose goals and turn
-them into tasks, using the same observation, actions and memory. A strategic layer would replace the simple "highest
-utility wins" rule in the kernel. Neither needs a change in `mod`, except for new observations or actions.
+Defence, units, exploration and the campaign are future `AgentModule`s: they propose projects, which compete with those of
+industry before the same commander.
