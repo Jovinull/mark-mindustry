@@ -2,7 +2,9 @@ package mark.lab;
 
 import mark.core.agent.KernelConfig;
 import mark.core.agent.MarkKernel;
+import mark.core.memory.Installation;
 import mark.core.memory.Memory;
+import mark.core.planning.Blueprint;
 import mark.core.strategy.ManualPolicy;
 import mark.core.strategy.Policy;
 import mark.core.telemetry.JsonlTelemetry;
@@ -123,6 +125,27 @@ public final class LabRun implements AutoCloseable {
                 || session.kernel().state() == MarkKernel.State.STOPPED;
         }, maxTicks);
         return session.kernel().finished();
+    }
+
+    /**
+     * Lets the agent play until that many of its mines are proven, it finds nothing to do or runs out of time. What it
+     * suspends or has to repair on the way is its own business.
+     */
+    public boolean playUntilProven(int mines, int maxTicks, Runnable everyTick) {
+        session.start();
+        int[] idle = {0};
+        boolean[] proven = {false};
+        stepUntil(() -> {
+            everyTick.run();
+            idle[0] = session.kernel().status().goal() == null ? idle[0] + 1 : 0;
+            proven[0] = memory.installations().stream().filter(LabRun::provenMine).count() >= mines;
+            return proven[0] || idle[0] > IDLE_LIMIT || session.kernel().state() == MarkKernel.State.STOPPED;
+        }, maxTicks);
+        return proven[0];
+    }
+
+    static boolean provenMine(Installation one) {
+        return one.state() == Installation.State.PROVEN && one.blueprint().purpose() == Blueprint.Purpose.MINE;
     }
 
     /**

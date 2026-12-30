@@ -172,10 +172,10 @@ public final class LabMain {
     }
 
     private Map<String, Object> match(Scenario scenario, int goals, Path log) {
-        try (LabRun run = new LabRun(game, scenario, LabRun.options(goals), new Memory(null), log)) {
+        try (LabRun run = new LabRun(game, scenario, LabRun.options(0), new Memory(null), log)) {
             boolean solvable = GeneratedMap.solvable(Items.copper) || GeneratedMap.solvable(Items.lead);
             Chaos accidents = new Chaos(run, scenario.seed());
-            boolean finished = run.playToEnd(TIME_LIMIT, chaos ? accidents::step : () -> { });
+            boolean finished = run.playUntilProven(goals, TIME_LIMIT, chaos ? accidents::step : () -> { });
             double ticks = Vars.state.tick;
             Map<String, Object> result = run.result();
             if (chaos) {
@@ -191,7 +191,7 @@ public final class LabMain {
             run.session.pause();
             Map<String, Double> expected = new TreeMap<>();
             for (Installation built : run.memory.installations()) {
-                if (built.blueprint().purpose() != Blueprint.Purpose.MINE) continue;
+                if (!LabRun.provenMine(built)) continue;
                 expected.merge(built.blueprint().product(), (double) built.blueprint().expectedRate(), Double::sum);
             }
             Map<String, Integer> before = delivered();
