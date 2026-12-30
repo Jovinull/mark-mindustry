@@ -18,6 +18,7 @@ import mindustry.gen.Groups;
 import mindustry.type.Item;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.TreeMap;
 
 /**
@@ -88,9 +90,13 @@ public final class LabMain {
         System.exit(0);
     }
 
-    /** Version of the code, as given by whoever starts the laboratory. */
-    private static String commit() {
-        return System.getProperty("mark.commit", "unknown");
+    /** Version of the code, noted when it was built. */
+    private static String commit() throws IOException {
+        Properties version = new Properties();
+        try (InputStream file = LabMain.class.getResourceAsStream("version.properties")) {
+            version.load(file);
+        }
+        return version.getProperty("commit");
     }
 
     private void play(String[] args) throws IOException {

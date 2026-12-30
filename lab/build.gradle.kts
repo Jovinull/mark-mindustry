@@ -20,6 +20,21 @@ application {
     applicationDefaultJvmArgs = reproducible + "-Xmx1g"
 }
 
+// Every result names the version of the code that produced it.
+val commit = providers.exec {
+    commandLine("git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
+
+val writeCommit by tasks.registering(WriteProperties::class) {
+    destinationFile.set(layout.buildDirectory.file("version/mark/lab/version.properties"))
+    property("commit", commit)
+}
+
+sourceSets.main {
+    resources.srcDir(files(layout.buildDirectory.dir("version")).builtBy(writeCommit))
+}
+
 tasks.test {
     // The game keeps its state in static fields: one JVM per test class keeps suites isolated,
     // and separate JVMs can run side by side.

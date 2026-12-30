@@ -6,6 +6,7 @@ import mark.lab.Partition;
 import mark.lab.Score;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -22,10 +23,11 @@ import java.util.TreeMap;
  * @param spread       standard deviation of the weights in the first generation
  * @param workers      processes that play side by side
  * @param heap         memory of each process, in megabytes
+ * @param hours        no generation begins after this much time; the run can be continued later
  */
 record Settings(String method, long seed, int population, int elites, int generations, int batches, int minutes,
-                int validateEach, int validation, double spread, int workers, int heap) {
-    private static final Settings DEFAULT = new Settings("cem", 1, 24, 6, 14, 1, 30, 2, 2, 1, 4, 900);
+                int validateEach, int validation, double spread, int workers, int heap, double hours) {
+    private static final Settings DEFAULT = new Settings("cem", 1, 32, 8, 20, 1, 30, 2, 3, 1, 6, 900, 12);
 
     Settings {
         if (!method.equals("cem") && !method.equals("random")) throw new IllegalArgumentException("method " + method);
@@ -49,9 +51,10 @@ record Settings(String method, long seed, int population, int elites, int genera
             (int) number(given, "generations", d.generations), (int) number(given, "batches", d.batches),
             (int) number(given, "minutes", d.minutes), (int) number(given, "validateEach", d.validateEach),
             (int) number(given, "validation", d.validation), Double.parseDouble(given.getOrDefault("spread", "" + d.spread)),
-            (int) number(given, "workers", d.workers), (int) number(given, "heap", d.heap));
+            (int) number(given, "workers", d.workers), (int) number(given, "heap", d.heap),
+            Double.parseDouble(given.getOrDefault("hours", "" + d.hours)));
         given.keySet().removeAll(settings.describe().keySet());
-        given.keySet().removeAll(java.util.Set.of("workers", "heap"));
+        given.keySet().removeAll(Set.of("workers", "heap", "hours"));
         if (!given.isEmpty()) throw new IllegalArgumentException("unknown options " + given.keySet());
         return settings;
     }

@@ -114,8 +114,13 @@ public final class Trainer {
     private void train(Workers workers) throws IOException {
         List<IndustrialMap> validation = Manifest.create(Partition.VALIDATION, Partition.VALIDATION.first,
             settings.validation()).scenarios();
+        long start = System.nanoTime();
         for (; generation < settings.generations(); generation++) {
             long begin = System.nanoTime();
+            if ((begin - start) / 3.6e12 > settings.hours()) {
+                System.out.println("out of time before generation " + generation + "; run the same command to continue");
+                return;
+            }
             List<IndustrialMap> scenarios = scenarios();
             List<LinearPolicy> population = population();
             List<Tried> tried = play(workers, population, scenarios, begin);
