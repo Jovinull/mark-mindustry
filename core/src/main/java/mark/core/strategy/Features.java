@@ -2,6 +2,7 @@ package mark.core.strategy;
 
 import mark.core.contract.Amounts;
 import mark.core.contract.BlockSpec;
+import mark.core.contract.ItemSpec;
 import mark.core.contract.Observation;
 import mark.core.memory.Installation;
 import mark.core.planning.Blueprint;
@@ -173,8 +174,8 @@ public final class Features {
     private static int[] reserve(List<Candidate> candidates, Observation obs, Situation situation, boolean[] byHand) {
         int[] reserve = new int[byHand.length];
         for (Candidate candidate : candidates) {
-            if (candidate.type() != Type.MINE) continue;
-            int item = obs.item(candidate.product()).index();
+            int item = mined(candidate, obs);
+            if (item < 0) continue;
             int price = candidate.estimate().cost().get(item);
             if (reserve[item] == 0 || price < reserve[item]) reserve[item] = price;
         }
@@ -183,18 +184,23 @@ public final class Features {
         }
         for (Installation built : situation.memory().installations()) {
             // Finished but not proven yet: it will most likely deliver.
-            if (built.state() != Installation.State.DRAFT && built.blueprint().purpose() == Blueprint.Purpose.MINE) {
-                reserve[obs.item(built.blueprint().product()).index()] = 0;
-            }
+            ItemSpec item = built.blueprint().purpose() == Blueprint.Purpose.MINE ? obs.item(built.blueprint().product()) : null;
+            if (item != null && built.state() != Installation.State.DRAFT) reserve[item.index()] = 0;
         }
         return reserve;
     }
 
+    /** The item a new mine would yield, or -1 when the project is no mine. */
+    private static int mined(Candidate candidate, Observation obs) {
+        ItemSpec item = candidate.type() == Type.MINE ? obs.item(candidate.product()) : null;
+        return item == null ? -1 : item.index();
+    }
+
     private static boolean risky(Candidate candidate, Observation obs, int[] reserve) {
         Amounts cost = candidate.estimate().cost();
+        int source = mined(candidate, obs);
         for (int i = 0; i < reserve.length; i++) {
-            boolean source = candidate.type() == Type.MINE && obs.item(candidate.product()).index() == i;
-            if (reserve[i] > 0 && !source && cost.get(i) > 0 && obs.stock.get(i) - cost.get(i) < reserve[i]) return true;
+            if (reserve[i] > 0 && i != source && cost.get(i) > 0 && obs.stock.get(i) - cost.get(i) < reserve[i]) return true;
         }
         return false;
     }

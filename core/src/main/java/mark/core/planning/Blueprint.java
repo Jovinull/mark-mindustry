@@ -71,15 +71,24 @@ public record Blueprint(Purpose purpose, String product, List<Section> sections,
     public List<Placement> placements() {
         List<Placement> all = new ArrayList<>();
         for (Section section : sections) {
-            if (section.drills.isEmpty()) all.addAll(section.belt);
+            if (section.drills.isEmpty()) addBelt(section, all);
         }
         all.addAll(machines);
         all.addAll(nodes);
         for (Section section : sections) {
-            if (!section.drills.isEmpty()) all.addAll(section.belt);
+            if (!section.drills.isEmpty()) addBelt(section, all);
         }
         for (Section section : sections) all.addAll(section.drills);
         return all;
+    }
+
+    /** A junction where two sections cross belongs to both, but is one block. */
+    private void addBelt(Section section, List<Placement> all) {
+        for (Placement piece : section.belt) {
+            boolean shared = all.contains(piece) && sections.stream()
+                .anyMatch(other -> other != section && other.belt.contains(piece));
+            if (!shared) all.add(piece);
+        }
     }
 
     /** The same installation with some pieces exchanged for others. */

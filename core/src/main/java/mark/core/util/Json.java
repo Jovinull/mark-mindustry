@@ -21,13 +21,21 @@ public final class Json {
         return map;
     }
 
+    /** Every number is written so that reading it gives the same value. */
     public static String write(Object value) {
         StringBuilder out = new StringBuilder();
-        write(out, value);
+        write(out, value, true);
         return out.toString();
     }
 
-    private static void write(StringBuilder out, Object value) {
+    /** The same with at most four decimals, for logs. */
+    public static String brief(Object value) {
+        StringBuilder out = new StringBuilder();
+        write(out, value, false);
+        return out.toString();
+    }
+
+    private static void write(StringBuilder out, Object value, boolean exact) {
         if (value == null) {
             out.append("null");
         } else if (value instanceof Map<?, ?> map) {
@@ -37,7 +45,7 @@ public final class Json {
                 out.append(separator);
                 quote(out, String.valueOf(entry.getKey()));
                 out.append(':');
-                write(out, entry.getValue());
+                write(out, entry.getValue(), exact);
                 separator = ",";
             }
             out.append('}');
@@ -46,7 +54,7 @@ public final class Json {
             String separator = "";
             for (Object element : list) {
                 out.append(separator);
-                write(out, element);
+                write(out, element, exact);
                 separator = ",";
             }
             out.append(']');
@@ -55,9 +63,8 @@ public final class Json {
         } else if (value instanceof Number number) {
             double d = number.doubleValue();
             if (Double.isNaN(d) || Double.isInfinite(d)) out.append("null");
-            else if (d == Math.rint(d) && Math.abs(d) < 1e15) out.append((long) d);
-            else if (Math.abs(d) > 1e9) out.append(d);
-            else out.append(Math.round(d * 1e4) / 1e4);
+            else if (d == Math.rint(d) && Math.abs(d) < 1e15 && !(d == 0 && 1 / d < 0)) out.append((long) d);
+            else out.append(exact || Math.abs(d) > 1e9 ? d : Math.round(d * 1e4) / 1e4);
         } else {
             quote(out, value.toString());
         }

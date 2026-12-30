@@ -197,8 +197,9 @@ public final class BlueprintValidator {
         }
     }
 
-    /** A conveyor takes items from everywhere but the tile it faces. */
+    /** A conveyor takes items from everywhere but the tile it faces, the far end of a bridge only from its bridge. */
     private boolean accepts(Placement belt, Placement from) {
+        if (kind(belt) == BlockSpec.Kind.BRIDGE) return belt.linked();
         if (kind(belt) != BlockSpec.Kind.CONVEYOR) return true;
         return !from.covers(belt.x() + Terrain.DX[belt.rotation()], belt.y() + Terrain.DY[belt.rotation()]);
     }

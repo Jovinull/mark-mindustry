@@ -2,7 +2,6 @@ package mark.core.planning;
 
 import mark.core.TestMap;
 import mark.core.contract.BlockSpec;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -97,7 +96,6 @@ class FactoryPlannerTest {
     }
 
     @Test
-    @Disabled("bug: the validator reports a junction over another section's conveyor as an overlap")
     void validatorAcceptsSectionsThatCrossThroughAJunction() {
         TestMap map = TestMap.parse(
             "...........",
@@ -113,11 +111,14 @@ class FactoryPlannerTest {
             new Blueprint.Section("copper", first, List.of(Placement.of(TestMap.SMALL_DRILL, 0, 2, 0)), 1),
             new Blueprint.Section("copper", second, List.of(Placement.of(TestMap.SMALL_DRILL, 4, 4, 0)), 1)),
             List.of(), List.of(), TestMap.stock(), 2, 0, 0);
-        assertEquals(List.of(), validate(map, blueprint));
+        assertTrue(validate(map, blueprint).get(0).contains("overlaps"), "the crossed belt cannot stay under the junction");
+
+        Blueprint shared = blueprint.map(piece -> piece.x() == 4 && piece.y() == 2 && piece.size() == 1
+            ? Placement.of(TestMap.JUNCTION, 4, 2, 0) : piece);
+        assertEquals(List.of(), validate(map, shared));
     }
 
     @Test
-    @Disabled("bug: the validator says a smelter pollutes a bridge end, which only takes items from its bridge")
     void validatorAcceptsABridgeEndThatDeliversToTheSmelter() {
         TestMap map = TestMap.parse(
             ".........",

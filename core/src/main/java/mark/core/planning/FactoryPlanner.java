@@ -6,13 +6,16 @@ import mark.core.contract.CoreView;
 import mark.core.contract.ItemSpec;
 import mark.core.contract.Recipe;
 import mark.core.contract.Terrain;
+import mark.core.contract.TilePos;
 import mark.core.planning.Blueprint.Purpose;
 import mark.core.planning.Blueprint.Section;
 import mark.core.planning.MiningPlanner.AvoidZone;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.IntFunction;
 
 /**
@@ -235,9 +238,31 @@ public final class FactoryPlanner {
             draft.nodes.addAll(chain);
             for (Placement ignored : chain) draft.cost = draft.cost.plus(in.node.cost());
         }
+        List<Section> sections = crossed(draft.sections, in);
+        for (int i = 0; i < sections.size(); i++) {
+            List<Placement> before = draft.sections.get(i).belt();
+            List<Placement> after = sections.get(i).belt();
+            for (int j = 0; j < before.size(); j++) {
+                if (!before.get(j).equals(after.get(j))) draft.cost = draft.cost.minus(in.transport.conveyor().cost());
+            }
+        }
         if (!in.ceiling.covers(draft.cost)) return new Result(null, "too_expensive", null, 0);
-        return new Result(new Blueprint(Purpose.FACTORY, product, draft.sections, draft.machines, draft.nodes, draft.cost,
+        return new Result(new Blueprint(Purpose.FACTORY, product, sections, draft.machines, draft.nodes, draft.cost,
             share * recipe.outputRate(), recipe.powerUse(), made), null, null, 0);
+    }
+
+    /** Where a later section crosses an earlier one, the junction takes the place of the belt in the earlier one too. */
+    private static List<Section> crossed(List<Section> sections, Request in) {
+        if (in.transport.junction() == null) return sections;
+        Map<TilePos, Placement> junctions = new HashMap<>();
+        for (Section section : sections) {
+            for (Placement piece : section.belt()) {
+                if (piece.block().equals(in.transport.junction().name())) junctions.put(new TilePos(piece.x(), piece.y()), piece);
+            }
+        }
+        return sections.stream().map(section -> new Section(section.item(), section.belt().stream()
+            .map(piece -> junctions.getOrDefault(new TilePos(piece.x(), piece.y()), piece)).toList(), section.drills(),
+            section.rate())).toList();
     }
 
     private static int fuel(Request in) {

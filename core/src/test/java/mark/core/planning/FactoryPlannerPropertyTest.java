@@ -2,7 +2,6 @@ package mark.core.planning;
 
 import mark.core.TestMap;
 import mark.core.contract.BlockSpec;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -186,7 +185,6 @@ class FactoryPlannerPropertyTest {
     }
 
     @Test
-    @Disabled("bug: validator rejects junction crossings between sections and bridge ends that deliver to a smelter")
     void smelterFactoriesPassTheValidator() {
         assertEquals(List.of(), SMELTER.rejected.stream().limit(10).toList(), SMELTER.rejected.size() + " rejected");
     }

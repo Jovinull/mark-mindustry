@@ -36,7 +36,7 @@ public final class JsonlTelemetry implements Telemetry {
         line.put("type", type);
         line.putAll(data);
         try {
-            writer.write(Json.write(line));
+            writer.write(Json.brief(line));
             writer.write('\n');
             writer.flush();
         } catch (IOException e) {

@@ -34,7 +34,7 @@ class JsonTest {
 
     @Test
     void numbers() {
-        assertEquals("[0,-7,2.5,0.1235,null,null]", Json.write(Arrays.asList(0, -7L, 2.5f, 0.123456,
+        assertEquals("[0,-7,2.5,0.1235,null,null]", Json.brief(Arrays.asList(0, -7L, 2.5f, 0.123456,
             Double.NaN, Double.POSITIVE_INFINITY)));
         assertEquals(List.of(-1.5, 2000.0, 0.03, 0.0),
             Json.parse(" [ -1.5 , 2E3 , 3e-2 , 0 ] "));

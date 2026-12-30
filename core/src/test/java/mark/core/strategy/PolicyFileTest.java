@@ -1,7 +1,6 @@
 package mark.core.strategy;
 
 import mark.core.util.Json;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -48,7 +47,6 @@ class PolicyFileTest {
     }
 
     @Test
-    @Disabled("bug: Json.write rounds to four decimals, so a policy with finer weights fails its own digest")
     void roundTripIsExactForAnyDouble() {
         Random random = new Random(1);
         double[] parameters = new double[LinearPolicy.PARAMETERS];

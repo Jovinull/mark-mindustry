@@ -2,7 +2,6 @@ package mark.core.planning;
 
 import mark.core.TestMap;
 import mark.core.contract.Terrain;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -155,7 +154,6 @@ class RouteFieldTransportTest {
     }
 
     @Test
-    @Disabled("bug: straightBelt takes a belt at the far end of the previous row as the predecessor of column 0")
     void straightBeltDoesNotWrapAroundTheMapEdge() {
         TestMap map = TestMap.parse(
             "......",
@@ -218,7 +216,6 @@ class RouteFieldTransportTest {
     }
 
     @Test
-    @Disabled("bug: a conveyor is not treated as an emitter, so a new belt runs through the mouth of a foreign belt")
     void beltsKeepOutOfTheMouthOfAForeignBelt() {
         TestMap map = TestMap.parse(
             ".......CCC",
