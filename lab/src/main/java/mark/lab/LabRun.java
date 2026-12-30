@@ -18,6 +18,7 @@ import mindustry.type.Item;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 
 /** One match played by the agent in the laboratory. */
@@ -32,11 +33,18 @@ public final class LabRun implements AutoCloseable {
 
     final Telemetry telemetry;
     private final AgentSession.Options options;
+    private final Executor planner;
     private long steps;
     private long nanos;
 
     /** @param log file for the event log, or null for none */
     public LabRun(LabGame game, Scenario scenario, AgentSession.Options options, Memory memory, Path log) {
+        // Planning within the tick makes the match reproducible.
+        this(game, scenario, options, memory, log, Runnable::run);
+    }
+
+    LabRun(LabGame game, Scenario scenario, AgentSession.Options options, Memory memory, Path log, Executor planner) {
+        this.planner = planner;
         this.game = game;
         this.scenario = scenario;
         this.options = options;
@@ -65,7 +73,7 @@ public final class LabRun implements AutoCloseable {
 
     private AgentSession createSession(Memory memory) {
         this.memory = memory;
-        return new AgentSession(options, game.player, memory, Runnable::run, ResearchDesk.NONE, BuildControls.NONE, telemetry);
+        return new AgentSession(options, game.player, memory, planner, ResearchDesk.NONE, BuildControls.NONE, telemetry);
     }
 
     /** Replaces the agent with a fresh one, as when the game is restarted. */

@@ -87,24 +87,41 @@ class RecoveryTest extends LabTest {
         assertEquals("no core left", run.session.stopReason());
     }
 
+    /** A belt that leads nowhere yet is no ruin when it was laid while the agent was playing. */
     @Test
-    void neverFeedsThePlayersOwnBelts() {
+    void leavesAloneWhatThePlayerIsBuilding() {
+        begin(plain(15), 1).session.start();
+        List<mindustry.world.Tile> belts = playersBelts(7);
+
+        assertTrue(finish(1));
+
+        for (mindustry.world.Tile tile : belts) {
+            assertTrue(tile.block() == Blocks.conveyor && tile.build.rotation == 1, () -> "changed " + tile);
+            assertEquals(0, tile.build.items.total(), () -> "ore on the belt at " + tile);
+        }
+    }
+
+    /** What already led nowhere when the agent came is in its way, and it may make use of it. */
+    @Test
+    void clearsWhatIsLeftOfAnOlderBase() {
         begin(plain(15), 1);
+        playersBelts(3);
+        run.session.start();
+        assertTrue(finish(1));
+        assertDelivers("among the remains");
+    }
+
+    /** Belts on some columns of the ore fields. */
+    private List<mindustry.world.Tile> playersBelts(int every) {
         List<mindustry.world.Tile> belts = new java.util.ArrayList<>();
         for (mindustry.world.Tile tile : Vars.world.tiles) {
-            // Every third column of the ore fields already carries a belt of the player.
-            if (tile.x % 3 == 0 && tile.overlay() == Blocks.oreCopper && tile.build == null) {
+            if (tile.x % every == 0 && tile.overlay() == Blocks.oreCopper && tile.build == null) {
                 tile.setBlock(Blocks.conveyor, game.player.team(), 1);
                 belts.add(tile);
             }
         }
         assertTrue(belts.size() > 5);
-
-        run.playToEnd(3 * MINUTE);
-
-        for (mindustry.world.Tile tile : belts) {
-            assertTrue(tile.build == null || tile.build.items.total() == 0, () -> "ore on the belt at " + tile);
-        }
+        return belts;
     }
 
     /** Seed 65 has no ore within reach of hand mining, so every piece that survives an accident counts. */

@@ -3,6 +3,7 @@ package mark.lab.train;
 import mark.core.strategy.Policy;
 import mark.core.util.Json;
 import mark.game.RunMode;
+import mark.lab.Episode;
 import mark.lab.IndustrialMap;
 
 import java.io.BufferedReader;
@@ -65,6 +66,8 @@ final class Workers implements AutoCloseable {
                 connection = free.take();
                 Map<String, Object> result = connection.play(job);
                 free.add(connection);
+                // What disturbed a match, such as a busy computer, may be over.
+                if (Episode.Outcome.INCONCLUSIVE.name().equals(result.get("outcome")) && attempt + 1 < TRIES) continue;
                 return result;
             } catch (IOException e) {
                 last = e;

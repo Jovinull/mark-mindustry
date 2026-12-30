@@ -40,6 +40,9 @@ public final class Evaluation {
         Manifest manifest = Manifest.read(manifestFile);
         List<Policy> competitors = new ArrayList<>();
         for (String name : policies) competitors.add(Policies.named(name));
+        if (competitors.stream().map(Policy::id).distinct().count() < competitors.size()) {
+            throw new IllegalArgumentException("two of the policies have the same name");
+        }
         Files.createDirectories(output.resolve("logs"));
         List<Map<String, Object>> described = competitors.stream().map(policy -> Json.map("id", policy.id(), "digest",
             policy instanceof LinearPolicy linear ? PolicyFile.digest(linear.parameters()) : null)).toList();

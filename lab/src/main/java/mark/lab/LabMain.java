@@ -44,6 +44,7 @@ import java.util.TreeMap;
  * lab chaos    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt;            the same, with accidents during construction
  * lab maps     &lt;output&gt; &lt;map&gt;...                           first mining line on the game's own maps
  * lab bench    &lt;output&gt;                                    simulation speed with and without the agent
+ * lab latency  &lt;output&gt; &lt;policy&gt;                           how long the agent holds the game's thread
  * </pre>
  *
  * A policy is {@code manual}, {@code blank} or the path of a policy file.
@@ -113,6 +114,7 @@ public final class LabMain {
             case "episode" -> episodes(Policies.named(args[2]), Integer.parseInt(args[3]),
                 List.of(args).subList(4, args.length));
             case "bench" -> bench();
+            case "latency" -> Latency.run(game, output, Policies.named(args[2]));
             default -> throw new IllegalArgumentException("unknown command " + args[0]);
         }
     }
@@ -121,6 +123,9 @@ public final class LabMain {
         Episode episode = new Episode(game);
         Path results = output.resolve("results.jsonl");
         for (String name : names) {
+            if (Partition.of(IndustrialMap.named(name).seed()) == Partition.TEST) {
+                throw new IllegalArgumentException(name + " is reserved for the final test; use evaluate");
+            }
             Path log = output.resolve("logs").resolve(name + "-" + policy.id() + ".jsonl");
             Map<String, Object> result = episode.play(IndustrialMap.named(name),
                 new Episode.Setup("development", RunMode.DEVELOPMENT, policy, minutes, log));

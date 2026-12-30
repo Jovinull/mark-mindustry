@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 /**
  * One match of the industrial phase, played to its time limit and judged by the laboratory. A policy is in command from
@@ -35,7 +36,11 @@ public final class Episode {
         /** The agent cannot play this kind of match, for example because it has no core. */
         INCOMPATIBLE,
         /** No player could reach some basic resource. */
-        IMPOSSIBLE
+        IMPOSSIBLE;
+
+        public boolean counts() {
+            return this == SUCCESS || this == FAILURE;
+        }
     }
 
     /**
@@ -45,7 +50,7 @@ public final class Episode {
     public record Setup(String experiment, RunMode mode, Policy policy, int minutes, Path log) {
     }
 
-    /** What an economy has to deliver, in items per second, during each of the last two periods. */
+    /** What an economy has to deliver beyond what was there before, in items per second, during each of the last two periods. */
     private static final Map<Item, Double> REQUIRED = Map.of(Items.copper, 0.5, Items.lead, 0.25, Items.graphite, 0.1,
         Items.silicon, 0.1);
     private static final int PERIOD = 5;
@@ -95,8 +100,13 @@ public final class Episode {
             } finally {
                 audit.dispose();
             }
+            verdict(run, audit, control, late, obstacles, result);
             judge(run, audit, control, result);
-            verdict(run, audit, late, obstacles, result);
+            if (!Outcome.valueOf((String) result.get("outcome")).counts()) {
+                // It says nothing about the policy, so nobody may be tempted to compare it.
+                result.remove("index");
+                result.remove("reward");
+            }
             result.put("wall_seconds", (System.nanoTime() - begin) / 1e9);
         }
     }
@@ -151,7 +161,7 @@ public final class Episode {
         result.put("beliefs", believed);
     }
 
-    private static void verdict(LabRun run, Audit audit, boolean late, List<String> obstacles, Map<String, Object> result) {
+    private static void verdict(LabRun run, Audit audit, double[][] control, boolean late, List<String> obstacles, Map<String, Object> result) {
         List<String> why = new ArrayList<>();
         Outcome outcome;
         if (!obstacles.isEmpty()) {
@@ -164,8 +174,9 @@ public final class Episode {
         } else {
             for (Map.Entry<Item, Double> required : REQUIRED.entrySet()) {
                 for (int ago = 1; ago <= 2; ago++) {
-                    double rate = audit.average(required.getKey(), audit.minutes() - ago * PERIOD,
-                        audit.minutes() - (ago - 1) * PERIOD);
+                    int from = audit.minutes() - ago * PERIOD;
+                    int to = audit.minutes() - (ago - 1) * PERIOD;
+                    double rate = audit.average(required.getKey(), from, to) - before(control, required.getKey(), from, to);
                     if (rate < required.getValue()) {
                         why.add(required.getKey().name + " not sustained");
                         break;
@@ -180,6 +191,13 @@ public final class Episode {
         }
         result.put("outcome", outcome.name());
         result.put("why", why);
+    }
+
+    /** What arrives of an item without anybody's help, on average over some minutes. */
+    private static double before(double[][] control, Item item, int from, int to) {
+        int product = IntStream.range(0, Score.PRODUCTS.size()).filter(i -> Score.PRODUCTS.get(i).item() == item)
+            .findFirst().orElseThrow();
+        return IntStream.range(Math.max(0, from), to).mapToDouble(minute -> control[minute][product]).average().orElse(0);
     }
 
     /** Reasons why this match says nothing about the agent, found without the agent's help. */

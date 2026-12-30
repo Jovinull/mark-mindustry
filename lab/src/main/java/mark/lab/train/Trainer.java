@@ -51,7 +51,10 @@ public final class Trainer {
     private record Tried(LinearPolicy policy, double reward) {
     }
 
-    /** Best of what random search tried since the last validation. */
+    /**
+     * Best of what random search tried since the last validation. As every generation plays other scenarios, its reward
+     * is taken relative to the average of its generation.
+     */
     private Tried pending;
 
     private Trainer(Path output, Settings settings, String commit) {
@@ -73,16 +76,37 @@ public final class Trainer {
     private void prepare() throws IOException {
         Files.createDirectories(output.resolve("policies"));
         Path file = output.resolve("settings.json");
-        String text = Json.write(settings.describe());
+        Map<String, Object> description = settings.describe();
+        description.put("commit", commit);
+        String text = Json.write(description);
         if (!Files.exists(file)) {
             Files.writeString(file, text);
             store("initial", LinearPolicy.blank(), Json.map("method", "none"));
             return;
         }
-        if (!Files.readString(file).equals(text)) throw new IOException("the run in " + output + " has other settings");
+        if (!Files.readString(file).equals(text)) {
+            throw new IOException("the run in " + output + " has other settings or was begun with another version of the code");
+        }
         while (Files.exists(checkpoint(generation))) generation++;
         if (generation > 0) restore(checkpoint(generation - 1));
+        // What an interrupted generation had already noted will be noted again.
+        for (String log : List.of("curve.jsonl", "episodes.jsonl")) forgetFrom(generation, output.resolve(log));
         System.out.println("continuing at generation " + generation);
+    }
+
+    private static void forgetFrom(int generation, Path log) throws IOException {
+        if (!Files.exists(log)) return;
+        List<String> kept = new ArrayList<>();
+        for (String line : Files.readAllLines(log)) {
+            Map<?, ?> record;
+            try {
+                record = (Map<?, ?>) Json.parse(line);
+            } catch (RuntimeException e) {
+                break; // Cut off in the middle.
+            }
+            if ((Double) record.get("generation") < generation) kept.add(line);
+        }
+        Files.write(log, kept);
     }
 
     private Path checkpoint(int number) {
@@ -99,7 +123,7 @@ public final class Trainer {
         }
         if (data.get("pending") instanceof Map<?, ?> stored) {
             pending = new Tried(new LinearPolicy((String) stored.get("id"), numbers(stored.get("weights"))),
-                (Double) stored.get("reward"));
+                (Double) stored.get("advantage"));
         }
     }
 
@@ -127,9 +151,10 @@ public final class Trainer {
             List<Tried> ranking = tried.stream().sorted(Comparator.comparingDouble(Tried::reward).reversed()).toList();
             List<Tried> elite = ranking.subList(0, settings.elites());
             if (settings.method().equals("cem")) learn(elite);
-            if (pending == null || ranking.get(0).reward > pending.reward) pending = ranking.get(0);
-            Map<String, Object> record = Json.map("generation", generation, "mean_reward",
-                tried.stream().mapToDouble(Tried::reward).average().orElseThrow(), "elite_reward",
+            double mean = tried.stream().mapToDouble(Tried::reward).average().orElseThrow();
+            double advantage = ranking.get(0).reward - mean;
+            if (pending == null || advantage > pending.reward) pending = new Tried(ranking.get(0).policy, advantage);
+            Map<String, Object> record = Json.map("generation", generation, "mean_reward", mean, "elite_reward",
                 elite.stream().mapToDouble(Tried::reward).average().orElseThrow(), "best_reward", ranking.get(0).reward,
                 "scenarios", scenarios.stream().map(IndustrialMap::name).toList());
             if ((generation + 1) % settings.validateEach() == 0 || generation + 1 == settings.generations()) {
@@ -213,15 +238,19 @@ public final class Trainer {
         }
     }
 
-    private double validate(Workers workers, List<IndustrialMap> scenarios) throws IOException {
+    /** Returns the mean reward, or null when some match proved nothing and the candidate cannot be compared. */
+    private Double validate(Workers workers, List<IndustrialMap> scenarios) throws IOException {
         LinearPolicy candidate = settings.method().equals("cem")
             ? new LinearPolicy(name() + "-g" + generation, mean) : pending.policy;
         pending = null;
         List<Map<String, Object>> results = workers.play(scenarios.stream()
             .map(scenario -> job(scenario, candidate, "validation")).toList());
         record(results, "validation");
-        double reward = results.stream().filter(result -> result.get("reward") instanceof Double)
-            .mapToDouble(result -> (Double) result.get("reward")).average().orElseThrow();
+        if (results.stream().anyMatch(result -> !(result.get("reward") instanceof Double))) {
+            store(candidate.id(), candidate, Json.map());
+            return null;
+        }
+        double reward = results.stream().mapToDouble(result -> (Double) result.get("reward")).average().orElseThrow();
         store(candidate.id(), candidate, Json.map("validation_reward", reward));
         if (reward > bestValidation) {
             bestValidation = reward;
@@ -252,7 +281,7 @@ public final class Trainer {
         Map<String, Object> data = Json.map("generation", generation, "mean", list(mean), "spread", list(spread),
             "population", ranking.stream().map(one -> describe(one.policy, "reward", one.reward)).toList());
         if (best != null) data.put("best", describe(best, "validation", bestValidation));
-        if (pending != null) data.put("pending", describe(pending.policy, "reward", pending.reward));
+        if (pending != null) data.put("pending", describe(pending.policy, "advantage", pending.reward));
         Path file = checkpoint(generation);
         Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
         Files.writeString(temporary, Json.write(data));
