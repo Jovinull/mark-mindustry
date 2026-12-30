@@ -55,6 +55,23 @@ class TrainerTest {
     }
 
     @Test
+    void aSecondRunGoesOnFromAPolicyWithOtherScenarios() throws IOException {
+        double[] weights = new double[LinearPolicy.PARAMETERS];
+        weights[3] = 5;
+        Path start = directory.resolve("start.json");
+        Files.writeString(start, PolicyFile.write(new LinearPolicy("earlier", weights), Json.map()));
+        Path output = directory.resolve("second");
+        List<String> options = List.of("population=2", "elites=2", "generations=1", "minutes=1", "validation=1",
+            "workers=2", "spread=0.01", "start=" + start, "firstMap=1500");
+        Trainer.run(output, options, "test");
+        LinearPolicy best = PolicyFile.read(Files.readString(output.resolve("policies/best.json"))).policy();
+        assertEquals(5, best.parameters()[3], 0.1);
+        assertTrue(Files.readString(output.resolve("curve.jsonl")).contains("near-1500"));
+        assertThrows(IOException.class, () -> Trainer.run(output,
+            options.stream().filter(option -> !option.startsWith("start")).toList(), "test"));
+    }
+
+    @Test
     void stopsWhenItsTimeIsUp() throws IOException {
         Path output = directory.resolve("late");
         Trainer.run(output, List.of("workers=1", "hours=-1"), "test");

@@ -59,7 +59,9 @@ with other settings or another version of the code. What the methods do is in [h
 | Setting of `train.sh` | Default | |
 | --- | --- | --- |
 | `method` | `cem` | or `random`, the control |
-| `seed` | 1 | of the random numbers and of the training scenarios |
+| `seed` | 1 | of the random numbers |
+| `start`, `spread` | blank, 1 | centre of the first generation, which may be a policy file, and standard deviation around it |
+| `firstMap` | 1000 | seed of the first training scenario; a second run should begin after the last one of the first |
 | `population`, `elites` | 32, 8 | policies per generation, and how many the next one learns from |
 | `generations` | 20 | |
 | `batches` | 1 | scenarios of each family per generation |

@@ -41,7 +41,7 @@ public final class Trainer {
     private final Path output;
     private final Settings settings;
     private final String commit;
-    private double[] mean = new double[LinearPolicy.PARAMETERS];
+    private double[] mean;
     private double[] spread = new double[LinearPolicy.PARAMETERS];
     /** Best policy on the validation scenarios so far. */
     private LinearPolicy best;
@@ -61,6 +61,7 @@ public final class Trainer {
         this.output = output;
         this.settings = settings;
         this.commit = commit;
+        this.mean = settings.start().parameters();
         Arrays.fill(spread, settings.spread());
     }
 
@@ -81,7 +82,8 @@ public final class Trainer {
         String text = Json.write(description);
         if (!Files.exists(file)) {
             Files.writeString(file, text);
-            store("initial", LinearPolicy.blank(), Json.map("method", "none"));
+            // The id tells where it came from: the blank policy or an earlier run.
+            store("initial", settings.start(), Json.map("method", "none"));
             return;
         }
         if (!Files.readString(file).equals(text)) {
@@ -175,7 +177,7 @@ public final class Trainer {
     private List<IndustrialMap> scenarios() {
         List<IndustrialMap> scenarios = new ArrayList<>();
         int families = Family.values().length;
-        long first = Partition.TRAINING.first + (long) generation * settings.batches() * families;
+        long first = settings.firstMap() + (long) generation * settings.batches() * families;
         for (int i = 0; i < settings.batches() * families; i++) {
             IndustrialMap scenario = new IndustrialMap(Family.values()[i % families], first + i);
             Partition.TRAINING.require(scenario);
