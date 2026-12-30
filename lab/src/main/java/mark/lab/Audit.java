@@ -169,9 +169,9 @@ final class Audit implements Disposable {
         return minutes.size();
     }
 
-    /** Useful deliveries of an item in a minute, in items per second. */
-    double useful(int minute, Item item) {
-        return minutes.get(minute).useful[item.id] / 60;
+    /** Deliveries of an item in a minute, in items per second. */
+    double delivered(int minute, Item item) {
+        return minutes.get(minute).delivered[item.id] / 60;
     }
 
     /** All deliveries of an item over the last minutes, in items per second. */

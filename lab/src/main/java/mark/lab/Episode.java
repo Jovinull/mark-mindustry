@@ -123,7 +123,7 @@ public final class Episode {
     }
 
     private static double[] rates(Audit audit, int minute) {
-        return Score.PRODUCTS.stream().mapToDouble(product -> audit.useful(minute, product.item())).toArray();
+        return Score.PRODUCTS.stream().mapToDouble(product -> audit.delivered(minute, product.item())).toArray();
     }
 
     private static void judge(LabRun run, Audit audit, double[][] control, Map<String, Object> result) {

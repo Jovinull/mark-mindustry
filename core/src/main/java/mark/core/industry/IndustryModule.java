@@ -13,6 +13,7 @@ import mark.core.contract.ItemSpec;
 import mark.core.contract.Observation;
 import mark.core.contract.PowerGridView;
 import mark.core.contract.Recipe;
+import mark.core.contract.TilePos;
 import mark.core.contract.Relation;
 import mark.core.measure.Ledger.Condition;
 import mark.core.measure.Ledger.Health;
@@ -45,6 +46,7 @@ import mark.core.task.WaitTask;
 import mark.core.util.Json;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -254,6 +256,16 @@ public final class IndustryModule implements AgentModule {
                 (generator.buildTicks() + 2 * drill.buildTicks() + nodes * node.buildTicks()) / 60 / BUILDER_SPEED);
         }
 
+        /** Where the current project is building. */
+        private Set<TilePos> site() {
+            Set<TilePos> site = new HashSet<>();
+            for (Installation one : situation.memory().installations()) {
+                if (one.state() != Installation.State.DRAFT || !one.goal().equals(situation.current())) continue;
+                for (Placement piece : one.blueprint().placements()) site.add(new TilePos(piece.x(), piece.y()));
+            }
+            return site;
+        }
+
         /** Repairs, bottlenecks and improvements of something that is finished. */
         void existing(Installation one) {
             Blueprint blueprint = one.blueprint();
@@ -262,6 +274,9 @@ public final class IndustryModule implements AgentModule {
             double lost = blueprint.expectedRate() <= 0 ? 0 : Math.max(0, 1 - health.rate() / blueprint.expectedRate());
             List<Placement> missing = Memory.missing(blueprint, obs);
             if (!missing.isEmpty()) {
+                // A crossing is a gap in the old belt while the new one is being built.
+                Set<TilePos> site = site();
+                if (missing.stream().allMatch(piece -> site.contains(new TilePos(piece.x(), piece.y())))) return;
                 // A change of design leaves pieces missing until it is complete; that is not damage.
                 String current = situation.current();
                 Type type = new Candidate(NAME, Type.UPGRADE, subject, null, null).key().equals(current) ? Type.UPGRADE

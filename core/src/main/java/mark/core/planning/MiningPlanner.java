@@ -163,7 +163,7 @@ public final class MiningPlanner {
                 for (int dx = 0; dx < site.size(); dx++) {
                     int tx = site.minX() + dx;
                     int ty = site.minY() + dy;
-                    if (!reused && (!terrain.buildable(tx, ty) || in.surroundings.besideAcceptor(terrain.index(tx, ty)))) return 0;
+                    if (!reused && !terrain.buildable(tx, ty) || in.surroundings.besideAcceptor(terrain.index(tx, ty))) return 0;
                     touchesOre |= terrain.ore(tx, ty) == in.item;
                 }
             }
