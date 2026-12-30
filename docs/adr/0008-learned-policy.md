@@ -6,9 +6,10 @@
 graphite press first? It depends on the map and its effects appear many minutes later. How to build a line, in contrast,
 is a search with a known best answer.
 
-**Decision.** Specialists propose projects and describe each with 29 numbers. A policy scores them. One policy is written
-by hand; another has the same form and gets its weights from the cross-entropy method, playing whole matches in the real
-game. Searches keep doing the designing, and the policy cannot make them break a rule.
+**Decision.** Specialists propose projects and describe each with 29 numbers. A policy scores them. One policy is a
+formula written by hand. The other is a weighted sum of the same numbers, whose weights come from the cross-entropy
+method, playing whole matches in the real game. Searches keep doing the designing, and the policy cannot make them break
+a rule.
 
 **Why not the others.**
 - *Deep reinforcement learning* over tiles or orders needs far more matches than a laptop can play, and would have to learn
