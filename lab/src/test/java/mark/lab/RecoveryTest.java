@@ -55,7 +55,7 @@ class RecoveryTest extends LabTest {
 
         assertTrue(run.playToEnd(5 * MINUTE), () -> run.result().toString());
 
-        double own = run.memory.lines().get(0).rate();
+        double own = run.memory.installations().get(0).rate();
         double all = run.trueRate(Items.copper, 60 * 60);
         assertEquals(all - others, own, 0.15 * all, "all " + all + ", others " + others);
     }

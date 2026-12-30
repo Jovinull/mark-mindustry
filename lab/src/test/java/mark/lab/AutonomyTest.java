@@ -18,7 +18,7 @@ class AutonomyTest extends LabTest {
     @ValueSource(longs = {1, 2, 3, 5, 8, 13})
     void setsUpAWorkingCopperLineOnUnknownMaps(long seed) {
         begin(GeneratedMap.random(seed), 1);
-        assertTrue(GeneratedMap.solvable(Blocks.oreCopper), "the map itself is impossible");
+        assertTrue(GeneratedMap.solvable(Items.copper), "the map itself is impossible");
 
         assertTrue(run.playToEnd(5 * MINUTE), () -> run.result().toString());
 

@@ -1,13 +1,18 @@
 package mark.core.strategy;
 
 import mark.core.contract.Amounts;
+import mark.core.contract.BlockSpec;
 import mark.core.contract.Observation;
+import mark.core.memory.Installation;
+import mark.core.planning.Blueprint;
 import mark.core.planning.HandMiningLocator;
 import mark.core.strategy.Candidate.Type;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * Turns a candidate and its circumstances into numbers between 0 and 1. They describe the situation in general terms
@@ -15,7 +20,7 @@ import java.util.Locale;
  */
 public final class Features {
     /** Changes whenever the meaning or the order of the features does. */
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     /** Position of each contextual feature, after the indicators of the project's type. */
     public enum Context {
@@ -48,6 +53,10 @@ public final class Features {
         /** How well established raw materials are, times how processed the product is. */
         MATURITY,
         SHORT_OF_POWER,
+        /** Something that can be built is made of the product. */
+        USEFUL,
+        /** It would spend what is needed to start mining a material that does not arrive yet. */
+        RISK,
         /** The project is under way or was suspended, and how far it is. */
         COMMITMENT
     }
@@ -92,6 +101,11 @@ public final class Features {
             if (worth[i] <= 1) raw += income[i];
         }
         double maturity = Math.min(1, raw / (2 * RAW_RATE));
+        Set<Integer> useful = new HashSet<>();
+        for (BlockSpec block : obs.blocks) {
+            for (int i = 0; i < worth.length; i++) if (block.cost().get(i) > 0) useful.add(i);
+        }
+        int[] reserve = reserve(candidates, obs, situation, byHand);
         List<double[]> all = new ArrayList<>();
         for (Candidate candidate : candidates) {
             double[] x = new double[SIZE];
@@ -111,6 +125,7 @@ public final class Features {
                 set(x, Context.DEMAND, demand(candidate, item, candidates, obs));
                 set(x, Context.SATURATION, stock >= obs.capacity * 0.95 ? 1 : 0);
                 set(x, Context.MATURITY, maturity * tier);
+                set(x, Context.USEFUL, useful.contains(item) ? 1 : 0);
                 set(x, Context.CROWDING, squash(crowding(candidate, situation), 2));
             }
             set(x, Context.EXPENSE, squash(estimate.cost().total(), 200));
@@ -120,6 +135,7 @@ public final class Features {
             set(x, Context.SEVERITY, Math.min(1, estimate.lost()));
             set(x, Context.FAILURES, squash(situation.memory().failures().getOrDefault(candidate.key(), 0), 1));
             set(x, Context.SHORT_OF_POWER, estimate.shortOfPower() ? 1 : 0);
+            set(x, Context.RISK, risky(candidate, obs, reserve) ? 1 : 0);
             boolean started = candidate.key().equals(situation.current()) || estimate.progress() > 0;
             set(x, Context.COMMITMENT, started ? 0.3 + 0.7 * estimate.progress() : 0);
             all.add(x);
@@ -153,6 +169,36 @@ public final class Features {
         return longest;
     }
 
+    /** What has to stay in stock of each material that has no source yet: the price of the cheapest mine for it. */
+    private static int[] reserve(List<Candidate> candidates, Observation obs, Situation situation, boolean[] byHand) {
+        int[] reserve = new int[byHand.length];
+        for (Candidate candidate : candidates) {
+            if (candidate.type() != Type.MINE) continue;
+            int item = obs.item(candidate.product()).index();
+            int price = candidate.estimate().cost().get(item);
+            if (reserve[item] == 0 || price < reserve[item]) reserve[item] = price;
+        }
+        for (int i = 0; i < reserve.length; i++) {
+            if (byHand[i] || situation.ledger().income().get(i) > 0) reserve[i] = 0;
+        }
+        for (Installation built : situation.memory().installations()) {
+            // Finished but not proven yet: it will most likely deliver.
+            if (built.state() != Installation.State.DRAFT && built.blueprint().purpose() == Blueprint.Purpose.MINE) {
+                reserve[obs.item(built.blueprint().product()).index()] = 0;
+            }
+        }
+        return reserve;
+    }
+
+    private static boolean risky(Candidate candidate, Observation obs, int[] reserve) {
+        Amounts cost = candidate.estimate().cost();
+        for (int i = 0; i < reserve.length; i++) {
+            boolean source = candidate.type() == Type.MINE && obs.item(candidate.product()).index() == i;
+            if (reserve[i] > 0 && !source && cost.get(i) > 0 && obs.stock.get(i) - cost.get(i) < reserve[i]) return true;
+        }
+        return false;
+    }
+
     private static double demand(Candidate candidate, int item, List<Candidate> all, Observation obs) {
         int others = 0;
         int waiting = 0;
@@ -167,6 +213,6 @@ public final class Features {
     private static double crowding(Candidate candidate, Situation situation) {
         return situation.memory().installations().stream()
             .filter(one -> candidate.product().equals(one.blueprint().product()) && !one.goal().equals(candidate.key())
-                || one.goal().equals(candidate.key()) && one.state() != mark.core.memory.Installation.State.DRAFT).count();
+                || one.goal().equals(candidate.key()) && one.state() != Installation.State.DRAFT).count();
     }
 }

@@ -3,6 +3,8 @@ package mark.lab;
 import mark.core.agent.KernelConfig;
 import mark.core.agent.MarkKernel;
 import mark.core.memory.Memory;
+import mark.core.strategy.ManualPolicy;
+import mark.core.strategy.Policy;
 import mark.core.telemetry.JsonlTelemetry;
 import mark.core.telemetry.Telemetry;
 import mark.core.util.Json;
@@ -53,8 +55,12 @@ public final class LabRun implements AutoCloseable {
     }
 
     public static AgentSession.Options options(RunMode mode, int goals) {
-        return new AgentSession.Options(mode, KernelConfig.DEFAULT.withMaxGoals(goals),
-            AgentSession.Options.DEFAULT.industry(), AgentSession.DEFAULT_INTERVAL);
+        return options(mode, goals, new ManualPolicy());
+    }
+
+    public static AgentSession.Options options(RunMode mode, int goals, Policy policy) {
+        return new AgentSession.Options(mode, KernelConfig.DEFAULT.withMaxGoals(goals), AgentSession.DEFAULT_INTERVAL,
+            policy);
     }
 
     private AgentSession createSession(Memory memory) {

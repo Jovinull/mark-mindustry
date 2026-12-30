@@ -146,7 +146,7 @@ class RulesTest extends LabTest {
         Observation obs = port.observe();
 
         assertEquals(Vars.world.width(), obs.terrain.width);
-        assertEquals(stock(Items.copper), obs.stock[Items.copper.id]);
+        assertEquals(stock(Items.copper), obs.stock.get(Items.copper.id));
         assertEquals(coreX, obs.cores.get(0).x());
         assertEquals(game.player.unit().x / Vars.tilesize, obs.player.x(), 1e-3);
         for (Tile tile : Vars.world.tiles) {
@@ -157,7 +157,7 @@ class RulesTest extends LabTest {
         }
         for (var spec : obs.blocks) {
             var block = Vars.content.block(spec.name());
-            for (var stack : block.requirements) assertEquals(stack.amount, spec.cost()[stack.item.id]);
+            for (var stack : block.requirements) assertEquals(stack.amount, spec.cost().get(stack.item.id));
         }
     }
 

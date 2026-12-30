@@ -1,11 +1,19 @@
 package mark.lab;
 
 import mark.core.agent.MarkKernel;
-import mark.core.memory.Line;
+import mark.core.memory.Installation;
 import mark.core.memory.Memory;
+import mark.core.planning.Blueprint;
+import mark.core.strategy.Policy;
 import mark.core.util.Json;
+import mark.game.RunMode;
+import mark.lab.train.Evaluation;
+import mark.lab.train.Manifest;
+import mark.lab.train.Policies;
+import mark.lab.train.Trainer;
+import mark.lab.train.Worker;
 import mindustry.Vars;
-import mindustry.content.Blocks;
+import mindustry.content.Items;
 import mindustry.gen.Groups;
 import mindustry.type.Item;
 
@@ -17,25 +25,35 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * Command line of the laboratory.
  *
  * <pre>
- * lab batch &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt; [goals]   one match per seed on generated maps
- * lab chaos &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt;           the same, with accidents during construction
- * lab maps  &lt;output&gt; &lt;map&gt;...                              one match on each of the game's own maps
- * lab bench &lt;output&gt;                                       simulation speed with and without the agent
+ * lab train    &lt;output&gt; [name=value]...                    trains a policy; continues an interrupted run
+ * lab manifest &lt;file&gt; &lt;partition&gt; &lt;first seed&gt; &lt;per family&gt;  fixes a set of scenarios
+ * lab evaluate &lt;output&gt; &lt;manifest&gt; &lt;minutes&gt; &lt;workers&gt; &lt;policy&gt;...
+ *                                                          compares frozen policies; the first is the reference
+ * lab episode  &lt;output&gt; &lt;policy&gt; &lt;minutes&gt; &lt;scenario&gt;...    industrial matches, one after another, with their logs
+ * lab batch    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt; [goals]    first mining lines on generated maps
+ * lab chaos    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt;            the same, with accidents during construction
+ * lab maps     &lt;output&gt; &lt;map&gt;...                           first mining line on the game's own maps
+ * lab bench    &lt;output&gt;                                    simulation speed with and without the agent
  * </pre>
  *
- * Every match appends one line to {@code results.jsonl} and leaves its event log next to it.
+ * A policy is {@code manual}, {@code blank} or the path of a policy file.
  */
 public final class LabMain {
     private static final int MINUTE = 60 * 60;
     private static final int TIME_LIMIT = 8 * MINUTE;
     /** Period over which the game's own statistics are read after the agent finishes. */
-    private static final int AUDIT = 20 * 60;
+    private static final int AUDIT = 30 * 60;
+    /** What a mining line has to deliver to count: this many items per second and this share of what was planned. */
+    private static final double LEAST_RATE = 0.2;
+    private static final double LEAST_SHARE = 0.6;
 
     private final Path output;
     private final LabGame game;
@@ -48,23 +66,59 @@ public final class LabMain {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length < 2) throw new IllegalArgumentException("usage: batch|chaos|maps|bench <output> ...");
-        LabMain lab = new LabMain(Path.of(args[1]));
+        if (args.length == 0) throw new IllegalArgumentException("which command?");
+        switch (args[0]) {
+            case "worker" -> Worker.run();
+            case "train" -> Trainer.run(Path.of(args[1]), List.of(args).subList(2, args.length), commit());
+            case "manifest" -> {
+                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                Manifest.create(Partition.valueOf(args[2].toUpperCase(Locale.ROOT)), Long.parseLong(args[3]),
+                    Integer.parseInt(args[4])).write(Path.of(args[1]));
+            }
+            case "evaluate" -> {
+                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                Evaluation.run(Path.of(args[1]), Path.of(args[2]), List.of(args).subList(5, args.length),
+                    Integer.parseInt(args[3]), Integer.parseInt(args[4]), commit());
+            }
+            default -> new LabMain(Path.of(args[1])).play(args);
+        }
+        System.exit(0);
+    }
+
+    /** Version of the code, as given by whoever starts the laboratory. */
+    private static String commit() {
+        return System.getProperty("mark.commit", "unknown");
+    }
+
+    private void play(String[] args) throws IOException {
         switch (args[0]) {
             case "batch", "chaos" -> {
-                lab.chaos = args[0].equals("chaos");
-                lab.batch(Long.parseLong(args[2]), Long.parseLong(args[3]),
-                    args.length > 4 ? Integer.parseInt(args[4]) : 1);
+                chaos = args[0].equals("chaos");
+                batch(Long.parseLong(args[2]), Long.parseLong(args[3]), args.length > 4 ? Integer.parseInt(args[4]) : 1);
             }
             case "maps" -> {
                 List<Scenario> scenarios = new ArrayList<>();
                 for (int i = 2; i < args.length; i++) scenarios.add(Scenario.map(args[i], 1));
-                lab.play(scenarios, 1, "results-" + args[2].replace('/', '_') + ".jsonl");
+                play(scenarios, 1, "results-" + args[2].replace('/', '_') + ".jsonl");
             }
-            case "bench" -> lab.bench();
+            case "episode" -> episodes(Policies.named(args[2]), Integer.parseInt(args[3]),
+                List.of(args).subList(4, args.length));
+            case "bench" -> bench();
             default -> throw new IllegalArgumentException("unknown command " + args[0]);
         }
-        System.exit(0);
+    }
+
+    private void episodes(Policy policy, int minutes, List<String> names) throws IOException {
+        Episode episode = new Episode(game);
+        Path results = output.resolve("results.jsonl");
+        for (String name : names) {
+            Path log = output.resolve("logs").resolve(name + "-" + policy.id() + ".jsonl");
+            Map<String, Object> result = episode.play(IndustrialMap.named(name),
+                new Episode.Setup("development", RunMode.DEVELOPMENT, policy, minutes, log));
+            Files.writeString(results, Json.write(result) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            System.out.printf(Locale.ROOT, "%s %s index %.1f %s %s%n", name, result.get("outcome"),
+                result.get("index") instanceof Double index ? index : Double.NaN, result.get("why"), result.get("wall_seconds"));
+        }
     }
 
     private void batch(long first, long last, int goals) throws IOException {
@@ -85,7 +139,8 @@ public final class LabMain {
             } catch (RuntimeException e) {
                 // One broken match must not cost the others.
                 e.printStackTrace();
-                result = Json.map("scenario", scenario.name(), "success", false, "crash", e.toString());
+                result = Json.map("scenario", scenario.name(), "success", false, "outcome", Episode.Outcome.INCONCLUSIVE.name(),
+                    "crash", e.toString());
             }
             if (Boolean.TRUE.equals(result.get("success"))) successes++;
             Files.writeString(results, Json.write(result) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -95,7 +150,7 @@ public final class LabMain {
 
     private Map<String, Object> match(Scenario scenario, int goals, Path log) {
         try (LabRun run = new LabRun(game, scenario, LabRun.options(goals), new Memory(null), log)) {
-            boolean solvable = GeneratedMap.solvable(Blocks.oreCopper);
+            boolean solvable = GeneratedMap.solvable(Items.copper) || GeneratedMap.solvable(Items.lead);
             Chaos accidents = new Chaos(run, scenario.seed());
             boolean finished = run.playToEnd(TIME_LIMIT, chaos ? accidents::step : () -> { });
             double ticks = Vars.state.tick;
@@ -111,20 +166,30 @@ public final class LabMain {
             result.put("ticks_to_finish", ticks);
             // From here on the agent is judged by the game's statistics, not by its own measurements.
             run.session.pause();
+            Map<String, Double> expected = new TreeMap<>();
+            for (Installation built : run.memory.installations()) {
+                if (built.blueprint().purpose() != Blueprint.Purpose.MINE) continue;
+                expected.merge(built.blueprint().product(), (double) built.blueprint().expectedRate(), Double::sum);
+            }
             Map<String, Integer> before = delivered();
             for (int i = 0; i < AUDIT; i++) run.step();
             Map<String, Integer> after = delivered();
             Map<String, Object> believed = Json.map();
             Map<String, Object> real = Json.map();
-            for (Line line : run.memory.lines()) {
-                String item = line.blueprint().item();
+            boolean industrial = !expected.isEmpty();
+            for (String item : expected.keySet()) {
+                double rate = (after.get(item) - before.get(item)) * 60.0 / AUDIT;
                 believed.put(item, run.memory.rate(item));
-                real.put(item, (after.get(item) - before.get(item)) * 60.0 / AUDIT);
+                real.put(item, rate);
+                industrial &= rate >= LEAST_RATE && rate >= LEAST_SHARE * expected.get(item);
             }
             result.put("believed_rates", believed);
             result.put("real_rates", real);
-            result.put("success", finished && real.size() == goals
-                && real.values().stream().allMatch(rate -> (double) rate > 0));
+            result.put("expected_rates", expected);
+            Episode.Outcome outcome = finished && industrial ? Episode.Outcome.SUCCESS
+                : solvable ? Episode.Outcome.FAILURE : Episode.Outcome.IMPOSSIBLE;
+            result.put("outcome", outcome.name());
+            result.put("success", outcome == Episode.Outcome.SUCCESS);
             return result;
         }
     }

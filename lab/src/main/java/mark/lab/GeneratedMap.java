@@ -8,6 +8,7 @@ import mindustry.content.Items;
 import mindustry.game.Rules;
 import mindustry.game.Team;
 import mindustry.maps.Map;
+import mindustry.type.Item;
 import mindustry.type.ItemStack;
 import mindustry.world.Block;
 import mindustry.world.Tile;
@@ -90,10 +91,10 @@ public record GeneratedMap(String name, long seed, int size, double rock, int di
     }
 
     /**
-     * Whether any copper ore can be reached from the core over tiles where conveyors fit. A plain flood fill,
+     * Whether any tile that yields the item can be reached from the core over tiles where conveyors fit. A plain flood fill,
      * independent of the agent's planner, that tells impossible maps from failures of the agent.
      */
-    public static boolean solvable(Block ore) {
+    public static boolean solvable(Item item) {
         Tiles tiles = Vars.world.tiles;
         boolean[] seen = new boolean[tiles.width * tiles.height];
         Deque<Tile> open = new ArrayDeque<>();
@@ -109,7 +110,7 @@ public record GeneratedMap(String name, long seed, int size, double rock, int di
                 boolean core2 = next.build != null && next.build == core.build;
                 boolean free = next.block() == Blocks.air || next.block().alwaysReplace;
                 if (!core2 && (!free || next.floor().isDeep())) continue;
-                if (next.overlay() == ore) return true;
+                if (next.drop() == item) return true;
                 open.add(next);
             }
         }

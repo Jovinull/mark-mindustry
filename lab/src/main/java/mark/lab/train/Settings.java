@@ -1,0 +1,70 @@
+package mark.lab.train;
+
+import mark.core.strategy.Features;
+import mark.core.util.Json;
+import mark.lab.Partition;
+import mark.lab.Score;
+
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Everything that determines a training run. Two runs with equal settings, except for the workers, give equal policies.
+ *
+ * @param method       {@code cem} or {@code random}
+ * @param seed         seed of all random decisions of the training
+ * @param population   candidates per generation
+ * @param elites       candidates that shape the next generation
+ * @param batches      times every family appears in the scenarios of a generation
+ * @param minutes      duration of a match in game time
+ * @param validateEach generations between two validations
+ * @param validation   scenarios per family in the validation set
+ * @param spread       standard deviation of the weights in the first generation
+ * @param workers      processes that play side by side
+ * @param heap         memory of each process, in megabytes
+ */
+record Settings(String method, long seed, int population, int elites, int generations, int batches, int minutes,
+                int validateEach, int validation, double spread, int workers, int heap) {
+    private static final Settings DEFAULT = new Settings("cem", 1, 24, 6, 14, 1, 30, 2, 2, 1, 4, 900);
+
+    Settings {
+        if (!method.equals("cem") && !method.equals("random")) throw new IllegalArgumentException("method " + method);
+        if (elites < 2 || elites > population) throw new IllegalArgumentException("elites " + elites);
+        if (Math.min(Math.min(generations, batches), Math.min(minutes, validateEach)) < 1 || workers < 1) {
+            throw new IllegalArgumentException("every number must be positive");
+        }
+    }
+
+    /** @param options pairs such as {@code generations=10}; whatever is missing keeps its default */
+    static Settings parse(Iterable<String> options) {
+        Map<String, String> given = new TreeMap<>();
+        for (String option : options) {
+            int equals = option.indexOf('=');
+            if (equals < 0) throw new IllegalArgumentException("expected name=value instead of " + option);
+            given.put(option.substring(0, equals), option.substring(equals + 1));
+        }
+        Settings d = DEFAULT;
+        Settings settings = new Settings(given.getOrDefault("method", d.method), number(given, "seed", d.seed),
+            (int) number(given, "population", d.population), (int) number(given, "elites", d.elites),
+            (int) number(given, "generations", d.generations), (int) number(given, "batches", d.batches),
+            (int) number(given, "minutes", d.minutes), (int) number(given, "validateEach", d.validateEach),
+            (int) number(given, "validation", d.validation), Double.parseDouble(given.getOrDefault("spread", "" + d.spread)),
+            (int) number(given, "workers", d.workers), (int) number(given, "heap", d.heap));
+        given.keySet().removeAll(settings.describe().keySet());
+        given.keySet().removeAll(java.util.Set.of("workers", "heap"));
+        if (!given.isEmpty()) throw new IllegalArgumentException("unknown options " + given.keySet());
+        return settings;
+    }
+
+    private static long number(Map<String, String> given, String name, long otherwise) {
+        return given.containsKey(name) ? Long.parseLong(given.get(name)) : otherwise;
+    }
+
+    /** What the result depends on. A run can only be continued with the same values. */
+    Map<String, Object> describe() {
+        return Json.map("method", method, "seed", seed, "population", population, "elites", elites,
+            "generations", generations, "batches", batches, "minutes", minutes, "validateEach", validateEach,
+            "validation", validation, "spread", spread, "features", Features.VERSION, "score", Score.describe(),
+            "first_training_seed", Partition.TRAINING.first, "first_validation_seed", Partition.VALIDATION.first);
+    }
+}

@@ -53,6 +53,9 @@ public final class ManualPolicy implements Policy {
         score *= 1 - 0.6 * at(x, Context.SHORTFALL);
         score *= 1 - 0.3 * at(x, Context.PAYBACK);
         score *= 1 - 0.4 * at(x, Context.FAILURES);
+        score *= 1 - 0.8 * at(x, Context.RISK);
+        // Ore that nothing is built of belongs in a factory, not in the core.
+        if (type == Type.MINE || type == Type.FACTORY) score *= 0.2 + 0.8 * at(x, Context.USEFUL);
         return score + 0.25 * at(x, Context.COMMITMENT);
     }
 
