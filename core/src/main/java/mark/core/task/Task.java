@@ -10,6 +10,11 @@ public interface Task {
 
     Outcome step(TaskContext context);
 
+    /** Whether the task only watches, so that the agent can do something else meanwhile. */
+    default boolean background() {
+        return false;
+    }
+
     /** Called when the agent resumes after a pause, so that measurements in progress can start over. */
     default void interrupted() {
     }

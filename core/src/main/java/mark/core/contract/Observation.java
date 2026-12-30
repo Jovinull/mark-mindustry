@@ -1,19 +1,16 @@
 package mark.core.contract;
 
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Immutable snapshot of everything the agent is allowed to know at one instant.
  *
- * <p>It is produced on the game thread and may be read from any thread. It never contains information that the fog of
- * war hides from the agent's team.
+ * <p>It is produced on the game thread and may be read from any thread: nothing reachable from it can change. It never
+ * contains information that the fog of war hides from the agent's team.
  */
 public final class Observation {
     /** Version of the observation and action contracts. The major number changes on incompatible changes. */
-    public static final String CONTRACT_VERSION = "1.0";
+    public static final String CONTRACT_VERSION = "2.0";
 
     /** Game time in ticks; 60 ticks are one second at normal speed. */
     public final long tick;
@@ -25,20 +22,23 @@ public final class Observation {
     public final List<BlockSpec> blocks;
     public final Terrain terrain;
     public final List<CoreView> cores;
-    public final int[] stock;
+    public final Amounts stock;
+    /**
+     * Items that buildings have brought to the team's cores since the match began, as counted by the game. Items mined by
+     * hand and refunds are not included; items that a full core destroyed are.
+     */
+    public final Amounts delivered;
     /** Maximum amount of each item the core stores. */
     public final int capacity;
-    public final List<BuildingView> buildings;
+    public final BuildingIndex buildings;
     public final List<UnitView> units;
     public final List<PowerGridView> power;
     public final PlayerView player;
 
-    private final Map<Integer, BuildingView> byOrigin;
-
     public Observation(long tick, boolean paused, SectorView sector, WaveView waves, RulesView rules,
                        List<ItemSpec> items, List<BlockSpec> blocks, Terrain terrain, List<CoreView> cores,
-                       int[] stock, int capacity, List<BuildingView> buildings, List<UnitView> units,
-                       List<PowerGridView> power, PlayerView player) {
+                       Amounts stock, Amounts delivered, int capacity, BuildingIndex buildings,
+                       List<UnitView> units, List<PowerGridView> power, PlayerView player) {
         this.tick = tick;
         this.paused = paused;
         this.sector = sector;
@@ -48,21 +48,18 @@ public final class Observation {
         this.blocks = List.copyOf(blocks);
         this.terrain = terrain;
         this.cores = List.copyOf(cores);
-        this.stock = stock.clone();
+        this.stock = stock;
+        this.delivered = delivered;
         this.capacity = capacity;
-        this.buildings = List.copyOf(buildings);
+        this.buildings = buildings;
         this.units = List.copyOf(units);
         this.power = List.copyOf(power);
         this.player = player;
-        this.byOrigin = new HashMap<>(buildings.size() * 2);
-        for (BuildingView building : this.buildings) {
-            byOrigin.put(terrain.index(building.x(), building.y()), building);
-        }
     }
 
     /** The building whose origin is this tile, or null. */
     public BuildingView buildingAt(int x, int y) {
-        return terrain.inside(x, y) ? byOrigin.get(terrain.index(x, y)) : null;
+        return buildings.at(x, y);
     }
 
     public BlockSpec block(String name) {
@@ -79,16 +76,21 @@ public final class Observation {
         return null;
     }
 
-    public boolean canAfford(int[] cost) {
-        for (int i = 0; i < cost.length; i++) {
-            if (stock[i] < cost[i]) return false;
+    public boolean canAfford(Amounts cost) {
+        return stock.covers(cost);
+    }
+
+    /** The power grid with this identifier, or null. */
+    public PowerGridView grid(int id) {
+        for (PowerGridView grid : power) {
+            if (grid.id() == id) return grid;
         }
-        return true;
+        return null;
     }
 
     @Override
     public String toString() {
         return "Observation[tick=" + tick + ", sector=" + sector.name() + ", buildings=" + buildings.size()
-            + ", stock=" + Arrays.toString(stock) + "]";
+            + ", stock=" + stock + "]";
     }
 }

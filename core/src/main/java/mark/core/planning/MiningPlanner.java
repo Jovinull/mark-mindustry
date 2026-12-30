@@ -1,7 +1,7 @@
 package mark.core.planning;
 
+import mark.core.contract.Amounts;
 import mark.core.contract.BlockSpec;
-import mark.core.contract.CoreView;
 import mark.core.contract.ItemSpec;
 import mark.core.contract.Terrain;
 
@@ -15,7 +15,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Designs a mining line for one item: where to put the drills and how to bring their output to a core.
+ * Designs a mining line for one item: where to put the drills and how to bring their output to its destination, which may
+ * be a core or a machine.
  *
  * <p>The method is a search followed by a greedy selection. {@link RouteField} yields the best route from every tile.
  * The most promising tiles around the ore are then tried as the beginning of the trunk conveyor; for each one, drills
@@ -33,6 +34,7 @@ public final class MiningPlanner {
     private static final int MAX_CANDIDATES = 96;
     /** Extra route cost of covering a tile of the wanted ore, which a drill could use instead. */
     private static final int ORE_PENALTY = 3;
+    private static final int STANDING_DISCOUNT = 7;
 
     /** Sites near a past failure. Tiles are compared with the centre of each drill. */
     public record AvoidZone(int x, int y, int radius) {
@@ -42,14 +44,18 @@ public final class MiningPlanner {
     }
 
     /**
-     * @param reusable placements of an abandoned line that still stand and may be kept
-     * @param foreign  other machines of the team; a drill next to one of them would push its ore into it
-     * @param stock    items available, per item index
-     * @param ceiling  most that can be obtained of each item, by any means; no line may cost more
+     * @param sinks        where the ore must arrive
+     * @param sinksEmit    the destination is a machine that pushes its product out
+     * @param stock        items available
+     * @param ceiling      most that can be obtained of each item, by any means; no line may cost more
+     * @param enough       items per second beyond which more drills are useless
+     * @param reusable     placements that already stand, belong to nobody and may be kept
+     * @param surroundings other machines of the team, except the destination
      */
-    public record Request(Terrain terrain, List<CoreView> cores, List<ItemSpec> items, int item, BlockSpec drill,
-                          BlockSpec conveyor, int[] stock, int[] ceiling, int maxDrills, int maxRoute, List<AvoidZone> avoid,
-                          List<Placement> reusable, List<Placement> foreign) {
+    public record Request(Terrain terrain, List<Area> sinks, boolean sinksEmit, List<ItemSpec> items, int item,
+                          BlockSpec drill, Transport transport, Amounts stock, Amounts ceiling, int maxDrills,
+                          int maxRoute, float enough, List<AvoidZone> avoid, List<Placement> reusable,
+                          Surroundings surroundings) {
     }
 
     /** Why no line could be designed. */
@@ -63,8 +69,16 @@ public final class MiningPlanner {
     }
 
     public Result plan(Request request) {
-        if (request.cores.isEmpty()) return new Result(null, Failure.NO_CORE, 0, 0);
+        if (request.sinks.isEmpty()) return new Result(null, Failure.NO_CORE, 0, 0);
         return new Search(request).run();
+    }
+
+    /**
+     * More drills along a belt that already runs. The blueprint holds the old pieces and the new ones; its cost is that of
+     * the new ones alone.
+     */
+    public Result extend(Request request, Blueprint.Section existing) {
+        return new Search(request).extend(existing);
     }
 
     private static final class Search {
@@ -73,35 +87,36 @@ public final class MiningPlanner {
         private final OreCounter counter;
         private final Set<Placement> reusableDrills = new HashSet<>();
         private final int[] pathIndex;
-        private final BitSet nextToForeign = new BitSet();
+        private final float limit;
+        private final Set<Placement> standing;
+        private final BitSet standingBelts;
         private boolean priceRefused;
 
         Search(Request in) {
             this.in = in;
             List<Integer> freed = new ArrayList<>();
+            BitSet standingBelts = new BitSet();
             for (Placement placement : in.reusable) {
-                if (placement.block().equals(in.conveyor.name())) {
+                if (placement.block().equals(in.transport.conveyor().name())) {
                     freed.addAll(placement.tiles(in.terrain.width));
+                    standingBelts.set(in.terrain.index(placement.x(), placement.y()));
                 } else if (placement.block().equals(in.drill.name())) {
                     reusableDrills.add(placement);
                 }
             }
+            this.standingBelts = standingBelts;
+            this.standing = new HashSet<>(in.reusable);
             this.terrain = freed.isEmpty() ? in.terrain : in.terrain.withFreed(freed);
             this.counter = new OreCounter(terrain, in.items, in.drill);
             this.pathIndex = new int[terrain.size()];
+            this.limit = Math.min(in.enough, in.transport.conveyor().throughput());
             Arrays.fill(pathIndex, -1);
-            for (Placement machine : in.foreign) {
-                for (int i = 0; i < machine.size(); i++) {
-                    keepAway(machine.minX() + i, machine.minY() - 1);
-                    keepAway(machine.minX() + i, machine.minY() + machine.size());
-                    keepAway(machine.minX() - 1, machine.minY() + i);
-                    keepAway(machine.minX() + machine.size(), machine.minY() + i);
-                }
-            }
         }
 
-        private void keepAway(int x, int y) {
-            if (terrain.inside(x, y)) nextToForeign.set(terrain.index(x, y));
+        private int extraCost(int tile) {
+            // A belt that already stands costs nothing, but its tile still counts as distance.
+            if (standingBelts.get(tile)) return -STANDING_DISCOUNT;
+            return terrain.ore(tile) == in.item ? ORE_PENALTY : 0;
         }
 
         Result run() {
@@ -109,13 +124,13 @@ public final class MiningPlanner {
             if (sites == null) return new Result(null, Failure.NO_KNOWN_ORE, 0, 0);
             if (sites.isEmpty()) return new Result(null, Failure.NO_DRILL_SITE, 0, 0);
 
-            RouteField field = RouteField.compute(terrain, in.cores,
-                tile -> terrain.ore(tile) == in.item ? ORE_PENALTY : 0, in.maxRoute);
+            RouteField field = RouteField.compute(new RouteField.Request(terrain, in.sinks, in.sinksEmit, this::extraCost,
+                in.maxRoute, in.transport.bridgeRange(), in.transport.junction() != null, in.surroundings));
 
             Candidate best = evaluateDirect(sites);
             List<Integer> starts = rankStarts(sites, field);
             for (int start : starts) {
-                Candidate candidate = evaluate(field.route(start));
+                Candidate candidate = evaluate(field.elements(start));
                 if (candidate != null && (best == null || candidate.score > best.score)) best = candidate;
             }
             if (best == null) {
@@ -148,7 +163,7 @@ public final class MiningPlanner {
                 for (int dx = 0; dx < site.size(); dx++) {
                     int tx = site.minX() + dx;
                     int ty = site.minY() + dy;
-                    if (!reused && (!terrain.buildable(tx, ty) || nextToForeign.get(terrain.index(tx, ty)))) return 0;
+                    if (!reused && (!terrain.buildable(tx, ty) || in.surroundings.besideAcceptor(terrain.index(tx, ty)))) return 0;
                     touchesOre |= terrain.ore(tx, ty) == in.item;
                 }
             }
@@ -197,35 +212,57 @@ public final class MiningPlanner {
         private record Candidate(Blueprint blueprint, float score) {
         }
 
-        private Candidate evaluate(List<Integer> route) {
-            for (int i = 0; i < route.size(); i++) pathIndex[route.get(i) >> 2] = i;
+        private Candidate evaluate(List<RouteField.Element> route) {
+            if (!Transport.sound(route, terrain)) return null;
+            for (int i = 0; i < route.size(); i++) pathIndex[route.get(i).tile()] = i;
             try {
-                return affordable(select(attachments(route)), chosen -> {
+                return affordable(select(attachments(route), 0), chosen -> {
                     int start = chosen.stream().mapToInt(Attachment::contact).min().orElse(0);
-                    List<Placement> conveyors = new ArrayList<>();
-                    for (int state : route.subList(start, route.size())) {
-                        int tile = state >> 2;
-                        conveyors.add(Placement.of(in.conveyor, tile % terrain.width, tile / terrain.width, state & 3));
-                    }
-                    return conveyors;
+                    return in.transport.placements(route.subList(start, route.size()), terrain.width);
                 });
             } finally {
-                for (int state : route) pathIndex[state >> 2] = -1;
+                for (RouteField.Element element : route) pathIndex[element.tile()] = -1;
             }
         }
 
-        /** Lines without conveyors: drills that touch a core deliver straight into it. */
+        Result extend(Blueprint.Section existing) {
+            List<RouteField.Element> route = new ArrayList<>();
+            for (Placement block : existing.belt()) {
+                boolean belt = block.block().equals(in.transport.conveyor().name());
+                route.add(new RouteField.Element(terrain.index(block.x(), block.y()), block.rotation(),
+                    belt ? RouteField.Element.Kind.BELT : RouteField.Element.Kind.JUNCTION, -1));
+                pathIndex[terrain.index(block.x(), block.y())] = route.size() - 1;
+            }
+            List<Attachment> options = attachments(route);
+            options.removeIf(option -> existing.drills().stream().anyMatch(option.drill::overlaps));
+            if (options.isEmpty()) return new Result(null, Failure.NO_DRILL_SITE, 0, 0);
+            List<Attachment> chosen = select(options, existing.rate());
+            for (int drills = chosen.size(); drills > 0; drills--) {
+                int[] cost = new int[in.stock.size()];
+                List<Placement> all = new ArrayList<>(existing.drills());
+                float rate = existing.rate();
+                for (Attachment added : chosen.subList(0, drills)) {
+                    all.add(added.drill);
+                    add(cost, in.drill.cost());
+                    rate += rate(added);
+                }
+                Amounts price = Amounts.of(cost);
+                if (!in.ceiling.covers(price)) continue;
+                return new Result(Blueprint.mine(in.items.get(in.item).name(), existing.belt(), all, price,
+                    Math.min(rate, limit)), null, 0, options.size());
+            }
+            return new Result(null, chosen.isEmpty() ? Failure.NO_DRILL_SITE : Failure.TOO_EXPENSIVE, 0, options.size());
+        }
+
+        /** Lines without conveyors: drills that touch the destination deliver straight into it. */
         private Candidate evaluateDirect(List<Placement> sites) {
             List<Attachment> options = new ArrayList<>();
             for (Placement site : sites) {
-                for (CoreView core : in.cores) {
-                    if (touches(site, core)) {
-                        options.add(new Attachment(site, countAt(site.x(), site.y()), 0));
-                        break;
-                    }
+                if (in.sinks.stream().anyMatch(sink -> sink.touches(site))) {
+                    options.add(new Attachment(site, countAt(site.x(), site.y()), 0));
                 }
             }
-            return affordable(select(options), chosen -> List.of());
+            return affordable(select(options, 0), chosen -> List.of());
         }
 
         /** The line with as many of the chosen drills as the ceiling allows, giving up the least useful first. */
@@ -233,30 +270,20 @@ public final class MiningPlanner {
             for (int drills = chosen.size(); drills > 0; drills--) {
                 List<Attachment> kept = chosen.subList(0, drills);
                 Candidate candidate = score(trunk.apply(kept), kept);
-                boolean payable = true;
-                for (int i = 0; i < in.ceiling.length; i++) payable &= candidate.blueprint.cost()[i] <= in.ceiling[i];
-                if (payable) return candidate;
+                if (in.ceiling.covers(candidate.blueprint.cost())) return candidate;
                 priceRefused = true;
             }
             return null;
         }
 
-        private static boolean touches(Placement site, CoreView core) {
-            for (int i = 0; i < core.size(); i++) {
-                for (int j = 0; j < core.size(); j++) {
-                    if (site.touches(core.minX() + i, core.minY() + j)) return true;
-                }
-            }
-            return false;
-        }
-
-        private List<Attachment> attachments(List<Integer> route) {
+        private List<Attachment> attachments(List<RouteField.Element> route) {
             List<Attachment> options = new ArrayList<>();
             Set<Integer> seen = new HashSet<>();
             int size = in.drill.size();
             int offset = BlockSpec.offset(size);
             for (int i = route.size() - 1; i >= 0; i--) {
-                int tile = route.get(i) >> 2;
+                if (!route.get(i).loadable()) continue;
+                int tile = route.get(i).tile();
                 int x = tile % terrain.width;
                 int y = tile / terrain.width;
                 for (int slide = 0; slide < size; slide++) {
@@ -281,14 +308,14 @@ public final class MiningPlanner {
         }
 
         /** Richest drills first, then those closest to the core, skipping overlaps. */
-        private List<Attachment> select(List<Attachment> options) {
+        private List<Attachment> select(List<Attachment> options, float already) {
             options.sort(Comparator.comparingInt(Attachment::tiles).reversed()
                 .thenComparing(Comparator.comparingInt(Attachment::contact).reversed())
                 .thenComparingInt(a -> terrain.index(a.drill.x(), a.drill.y())));
             List<Attachment> chosen = new ArrayList<>();
-            float rate = 0;
+            float rate = already;
             for (Attachment option : options) {
-                if (chosen.size() >= in.maxDrills || rate >= in.conveyor.throughput()) break;
+                if (chosen.size() >= in.maxDrills || rate >= limit) break;
                 if (chosen.stream().anyMatch(c -> c.drill.overlaps(option.drill))) continue;
                 chosen.add(option);
                 rate += rate(option);
@@ -297,14 +324,13 @@ public final class MiningPlanner {
         }
 
         private float rate(Attachment attachment) {
-            return 60f * attachment.tiles / in.drill.drillTicks()[in.item];
+            return 60f * attachment.tiles / in.drill.drillTicks().get(in.item);
         }
 
         private Candidate score(List<Placement> conveyors, List<Attachment> chosen) {
-            int[] cost = new int[in.stock.length];
-            Set<Placement> standing = new HashSet<>(in.reusable);
+            int[] cost = new int[in.stock.size()];
             for (Placement conveyor : conveyors) {
-                if (!standing.contains(conveyor)) add(cost, in.conveyor.cost());
+                if (!standing.contains(conveyor)) add(cost, price(conveyor));
             }
             float rate = 0;
             List<Placement> drills = new ArrayList<>();
@@ -313,17 +339,23 @@ public final class MiningPlanner {
                 rate += rate(attachment);
                 if (!standing.contains(attachment.drill)) add(cost, in.drill.cost());
             }
-            if (!conveyors.isEmpty()) rate = Math.min(rate, in.conveyor.throughput());
+            rate = conveyors.isEmpty() ? Math.min(rate, in.enough) : Math.min(rate, limit);
             float price = 0;
             for (int i = 0; i < cost.length; i++) {
-                price += cost[i] + SHORTAGE_WEIGHT * Math.max(0, cost[i] - in.stock[i]);
+                price += cost[i] + SHORTAGE_WEIGHT * Math.max(0, cost[i] - in.stock.get(i));
             }
-            Blueprint blueprint = new Blueprint(in.items.get(in.item).name(), conveyors, drills, cost, rate);
+            Blueprint blueprint = Blueprint.mine(in.items.get(in.item).name(), conveyors, drills, Amounts.of(cost), rate);
             return new Candidate(blueprint, rate * HORIZON_SECONDS - price);
         }
 
-        private static void add(int[] total, int[] cost) {
-            for (int i = 0; i < cost.length; i++) total[i] += cost[i];
+        private Amounts price(Placement block) {
+            if (block.block().equals(in.transport.conveyor().name())) return in.transport.conveyor().cost();
+            return (in.transport.bridge() != null && block.block().equals(in.transport.bridge().name())
+                ? in.transport.bridge() : in.transport.junction()).cost();
+        }
+
+        private static void add(int[] total, Amounts cost) {
+            for (int i = 0; i < total.length; i++) total[i] += cost.get(i);
         }
     }
 }

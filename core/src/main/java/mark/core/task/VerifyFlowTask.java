@@ -1,14 +1,19 @@
 package mark.core.task;
 
 import mark.core.contract.Observation;
+import mark.core.measure.Meter;
 import mark.core.memory.Memory;
 import mark.core.planning.Blueprint;
+import mark.core.planning.Blueprint.Purpose;
 
-import java.util.function.DoubleSupplier;
+import java.util.Locale;
 
 /**
- * Proves that a finished line really delivers. The agent stays idle meanwhile, so any growth of the stock comes from
- * the line and not from mining by hand.
+ * Proves that a finished installation really delivers. It reads the meters of the installation's own machines, requires
+ * the items to have reached the end of the belt and, when the destination is a core, checks them against the game's
+ * counter of deliveries. The stock is not used, because spending, mining by hand and a full core distort it.
+ *
+ * <p>What cannot be proven is reported as a failure or with a value of zero, never with an estimate.
  */
 public final class VerifyFlowTask implements Task {
     private static final long SETTLE_TICKS = 60 * 5;
@@ -16,28 +21,30 @@ public final class VerifyFlowTask implements Task {
     private static final int MIN_ITEMS = 5;
     /** Smallest acceptable fraction of the expected rate. */
     private static final double TOLERANCE = 0.5;
-    private static final int MAX_RESTARTS = 5;
 
     private enum Phase { ARRIVAL, SETTLE, MEASURE }
 
     private final Blueprint blueprint;
-    private final DoubleSupplier baseline;
     private Phase phase = Phase.ARRIVAL;
     private long since = -1;
     private int reference;
-    private int previous;
-    private int restarts;
-    private String description = "verify delivery";
+    private double produced;
+    private long sampled;
+    private String description;
 
-    /** @param baseline items per second of the same item that reach the core without this line; read when needed */
-    public VerifyFlowTask(Blueprint blueprint, DoubleSupplier baseline) {
+    public VerifyFlowTask(Blueprint blueprint) {
         this.blueprint = blueprint;
-        this.baseline = baseline;
+        this.description = "verify " + blueprint.title();
     }
 
     @Override
     public String describe() {
         return description;
+    }
+
+    @Override
+    public boolean background() {
+        return true;
     }
 
     @Override
@@ -51,55 +58,84 @@ public final class VerifyFlowTask implements Task {
         Observation obs = context.obs();
         var broken = Memory.missing(blueprint, obs);
         if (!broken.isEmpty()) return Outcome.failed("line_broken", broken);
-
-        int stock = obs.stock[obs.item(blueprint.item()).index()];
-        if (since < 0) enter(Phase.ARRIVAL, obs, stock);
-        if (stock < previous) {
-            if (++restarts > MAX_RESTARTS) return Outcome.failed("stock_disturbed");
-            enter(Phase.ARRIVAL, obs, stock);
-        }
-        previous = stock;
-        // A full core hides the flow. The line is kept, with its expected rate, and the log says it was not proved.
-        if (stock >= obs.capacity) return Outcome.done("core_full_unverified", blueprint.expectedRate());
+        if (since < 0) enter(Phase.ARRIVAL, obs);
 
         long elapsed = obs.tick - since;
         switch (phase) {
             case ARRIVAL -> {
-                description = "wait for the first " + blueprint.item();
-                // With other lines running, an arrival proves nothing; the measurement decides.
-                if (stock > reference) enter(Phase.SETTLE, obs, stock);
-                else if (elapsed > arrivalTimeout()) return Outcome.failed("nothing_arrived", blueprint.drills());
+                description = "wait for the first output of the " + blueprint.title();
+                if (arrived(obs)) enter(Phase.SETTLE, obs);
+                else if (elapsed > arrivalTimeout()) return missed();
             }
             case SETTLE -> {
-                description = "wait for the flow to settle";
-                if (elapsed >= SETTLE_TICKS) enter(Phase.MEASURE, obs, stock);
+                if (elapsed >= SETTLE_TICKS) enter(Phase.MEASURE, obs);
             }
             case MEASURE -> {
-                double rate = (stock - reference) * 60.0 / Math.max(1, elapsed) - baseline.getAsDouble();
-                description = String.format(java.util.Locale.ROOT, "measure %s flow (%.2f/s of %.2f/s)",
-                    blueprint.item(), rate, blueprint.expectedRate());
-                if (elapsed >= measureTicks()) {
-                    return rate >= blueprint.expectedRate() * TOLERANCE ? Outcome.done("flowing", rate)
-                        : Outcome.failed("low_rate", blueprint.drills());
+                produced += Meter.production(blueprint, obs) * (obs.tick - sampled);
+                sampled = obs.tick;
+                double rate = produced / Math.max(1, elapsed);
+                if (delivers()) {
+                    // Other installations may deliver the same item; nothing can be credited beyond the total.
+                    rate = Math.min(rate, (delivered(obs) - reference) * 60.0 / Math.max(1, elapsed));
                 }
+                description = String.format(Locale.ROOT, "measure %s (%.2f/s of %.2f/s)", blueprint.title(), rate,
+                    expected());
+                if (elapsed >= measureTicks()) return verdict(rate);
             }
         }
         return Outcome.RUNNING;
     }
 
-    private void enter(Phase next, Observation obs, int stock) {
+    private Outcome verdict(double rate) {
+        if (rate >= expected() * TOLERANCE) return Outcome.done("flowing", rate);
+        // A factory that works at all is worth keeping; the diagnosis of what it lacks comes later.
+        if (rate > 0 && blueprint.purpose() == Purpose.FACTORY) return Outcome.done("underperforming", rate);
+        return missedRate();
+    }
+
+    private Outcome missed() {
+        // An extra supply that nobody needs at this moment is not broken, but it has proven nothing.
+        return blueprint.purpose() == Purpose.FEED ? Outcome.done("not_needed_now", 0)
+            : Outcome.failed("nothing_arrived", blueprint.drills());
+    }
+
+    private Outcome missedRate() {
+        return blueprint.purpose() == Purpose.FEED ? Outcome.done("not_needed_now", 0)
+            : Outcome.failed("low_rate", blueprint.drills());
+    }
+
+    private boolean arrived(Observation obs) {
+        return Meter.arriving(blueprint, obs) && (!delivers() || delivered(obs) > reference);
+    }
+
+    /** Whether the product ends in a core. */
+    private boolean delivers() {
+        return blueprint.purpose() == Purpose.MINE || blueprint.purpose() == Purpose.FACTORY;
+    }
+
+    private double expected() {
+        return blueprint.purpose() == Purpose.POWER ? 1 : blueprint.expectedRate();
+    }
+
+    private int delivered(Observation obs) {
+        return delivers() ? obs.delivered.get(obs.item(blueprint.product()).index()) : 0;
+    }
+
+    private void enter(Phase next, Observation obs) {
         phase = next;
         since = obs.tick;
-        reference = stock;
-        previous = stock;
+        sampled = obs.tick;
+        produced = 0;
+        reference = delivered(obs);
     }
 
     private long arrivalTimeout() {
-        // Slow single drills need time for their first item, and belts for the trip.
-        return 60 * 20 + 30L * blueprint.conveyors().size() + (long) (120 / blueprint.expectedRate());
+        // Slow single drills need time for their first item, and belts for the trip. A factory waits for two of them.
+        long trip = 60 * 20 + 30L * blueprint.conveyors().size() + (long) (120 / expected());
+        return blueprint.purpose() == Purpose.FACTORY || blueprint.purpose() == Purpose.POWER ? 2 * trip : trip;
     }
 
     private long measureTicks() {
-        return Math.max(MEASURE_TICKS, (long) (60 * MIN_ITEMS / blueprint.expectedRate()));
+        return Math.max(MEASURE_TICKS, (long) (60 * MIN_ITEMS / expected()));
     }
 }

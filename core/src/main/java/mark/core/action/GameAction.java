@@ -15,7 +15,21 @@ public sealed interface GameAction {
     }
 
     /** Queue the construction of a block. Placing a block over itself with another rotation rotates it. */
-    record Place(String block, int x, int y, int rotation) implements GameAction {
+    record Place(String block, int x, int y, int rotation, int linkX, int linkY) implements GameAction {
+        public static final int NO_LINK = -1;
+
+        public Place(String block, int x, int y, int rotation) {
+            this(block, x, y, rotation, NO_LINK, NO_LINK);
+        }
+
+        /** Whether the block, a bridge, must lead to {@code (linkX, linkY)} from the start. */
+        public boolean linked() {
+            return linkX != NO_LINK;
+        }
+    }
+
+    /** Connect a bridge or power node to another building. */
+    record Link(int x, int y, int targetX, int targetY) implements GameAction {
     }
 
     /** Queue the demolition of a building. */

@@ -1,5 +1,6 @@
 package mark.core.task;
 
+import mark.core.contract.Amounts;
 import mark.core.planning.Placement;
 
 import java.util.List;
@@ -12,7 +13,7 @@ import java.util.List;
  * @param culprits placements that caused the failure, if any
  * @param value    result of the task, when it measures something
  */
-public record Outcome(Kind kind, String reason, int[] shortage, List<Placement> culprits, double value) {
+public record Outcome(Kind kind, String reason, Amounts shortage, List<Placement> culprits, double value) {
     public enum Kind { RUNNING, DONE, FAILED, NEEDS_ITEMS }
 
     public static final Outcome RUNNING = new Outcome(Kind.RUNNING, null, null, List.of(), Double.NaN);
@@ -30,7 +31,7 @@ public record Outcome(Kind kind, String reason, int[] shortage, List<Placement> 
         return failed(reason, List.of());
     }
 
-    public static Outcome needs(int[] stock) {
+    public static Outcome needs(Amounts stock) {
         return new Outcome(Kind.NEEDS_ITEMS, "shortage", stock, List.of(), Double.NaN);
     }
 }

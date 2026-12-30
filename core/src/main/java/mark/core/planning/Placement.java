@@ -5,11 +5,32 @@ import mark.core.contract.BlockSpec;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A block to be built at a tile. The origin follows the game's convention for even sizes. */
-public record Placement(String block, int size, int x, int y, int rotation, boolean rotates) {
+/**
+ * A block to be built at a tile. The origin follows the game's convention for even sizes.
+ *
+ * @param linkX tile a bridge leads to, or {@link #NO_LINK}
+ */
+public record Placement(String block, int size, int x, int y, int rotation, boolean rotates, int linkX, int linkY) {
+    public static final int NO_LINK = -1;
+
+    public Placement(String block, int size, int x, int y, int rotation, boolean rotates) {
+        this(block, size, x, y, rotation, rotates, NO_LINK, NO_LINK);
+    }
 
     public static Placement of(BlockSpec spec, int x, int y, int rotation) {
         return new Placement(spec.name(), spec.size(), x, y, spec.rotates() ? rotation : 0, spec.rotates());
+    }
+
+    public Placement linkedTo(int tx, int ty) {
+        return new Placement(block, size, x, y, rotation, rotates, tx, ty);
+    }
+
+    public Placement withoutLink() {
+        return linkedTo(NO_LINK, NO_LINK);
+    }
+
+    public boolean linked() {
+        return linkX != NO_LINK;
     }
 
     public int minX() {
