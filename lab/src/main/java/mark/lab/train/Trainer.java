@@ -169,7 +169,9 @@ public final class Trainer {
             System.out.println(Json.write(record));
         }
         if (best == null) throw new IllegalStateException("no policy was validated");
-        store("best", best, Json.map("validation_reward", bestValidation));
+        // A copy, so that it says in which generation the policy arose and not when the training ended.
+        Path policies = output.resolve("policies");
+        Files.copy(policies.resolve(best.id() + ".json"), policies.resolve("best.json"), StandardCopyOption.REPLACE_EXISTING);
         System.out.println("best policy: " + output.resolve("policies/best.json") + ", validation reward " + bestValidation);
     }
 

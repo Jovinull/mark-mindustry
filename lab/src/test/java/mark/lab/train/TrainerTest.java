@@ -42,6 +42,9 @@ class TrainerTest {
         Files.createDirectories(broken.resolve("policies"));
         Files.copy(whole.resolve("settings.json"), broken.resolve("settings.json"));
         Files.copy(whole.resolve("generation-000.json"), broken.resolve("generation-000.json"));
+        for (String name : whole.resolve("policies").toFile().list()) {
+            if (name.contains("-g0")) Files.copy(whole.resolve("policies").resolve(name), broken.resolve("policies").resolve(name));
+        }
         Trainer.run(broken, SMALL, "test");
 
         for (String file : List.of("generation-001.json", "policies/best.json")) {
@@ -50,6 +53,8 @@ class TrainerTest {
         LinearPolicy best = PolicyFile.read(Files.readString(whole.resolve("policies/best.json"))).policy();
         LinearPolicy initial = PolicyFile.read(Files.readString(whole.resolve("policies/initial.json"))).policy();
         assertNotEquals(PolicyFile.digest(initial.parameters()), PolicyFile.digest(best.parameters()));
+        assertEquals(Files.readString(whole.resolve("policies").resolve(best.id() + ".json")),
+            Files.readString(whole.resolve("policies/best.json")));
         assertTrue(Files.readAllLines(whole.resolve("episodes.jsonl")).size() >= 2 * (3 + 1) * 9);
         assertThrows(IOException.class, () -> Trainer.run(whole, List.of("seed=2"), "test"));
     }
