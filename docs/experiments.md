@@ -60,18 +60,21 @@ The computer was shared with other work during these measurements, so they are n
 | Measure | Result |
 | --- | --- |
 | Visual game at its normal limit of 60 frames per second | 59 with the agent |
-| Without a limit, median frame | 1.4–1.5 ms without the agent, 1.7–1.8 ms with it (16 % fewer frames) |
-| Observing, six times per second | median 0.20 ms, p95 0.49 ms |
-| Deciding | median 0.12 ms, p95 0.50 ms, and once 26–36 ms, the first time |
-| Designing a line, in another thread | about 200 ms the first time, 11 ms when warm |
-| Memory of the whole game | about 540 MB with the agent, 490–550 MB without it |
+| Without a limit | not conclusive, see below |
+| Observing, six times per second | median 0.16–0.21 ms, p95 at most 0.49 ms |
+| Deciding | median 0.10–0.12 ms, p95 at most 0.50 ms; one decision per match takes 20–36 ms |
+| Designing a line, in another thread | 74–234 ms in the visual game, once per line; about 10 ms in the warm laboratory |
+| Memory of the whole game | 490–545 MB with the agent, 470–545 MB without it |
 | Laboratory | 739 times real speed without the agent, 322 with it |
 
-A profile finds the agent's code in about 2 % of the main thread. The rest of the difference in frames is not fully
-explained; the scenes differ too, since only the agent builds something.
+Without a limit of frames, twelve pairs of equal runs were compared. In `groundZero`, where the agent builds a line, five of
+six pairs had fewer frames with it (median −17 %, from −35 % to +31 %). In `default/domain`, where it observes and decides
+but finds nothing to build, three pairs went each way (median −2 %, from −27 % to +30 %). Runs without the agent already
+differ from each other by as much, so its effect on frames is not established. What is measured directly is its own time:
+0.5–0.8 ms per decision on average, six times per second, less than 0.5 % of the time.
 
-Observation rebuilds its list of buildings every time. With 20,443 buildings, in the largest enemy base, that takes 6.8 ms,
-which is too much for a real game. It has to become incremental before the agent plays such sectors.
+Observation rebuilds its list of buildings every time. In the largest enemy bases, of 15 to 20 thousand buildings, that
+takes up to 8 ms at the median and 23 ms at p95, which is too much for a real game. It has to become incremental before the agent plays such sectors.
 
 ## What these numbers do not show
 
