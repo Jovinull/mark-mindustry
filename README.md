@@ -6,25 +6,37 @@ by its normal rules, on your own computer, with no cloud service involved.
 *[Resumo em português](#em-português)*
 
 The long-term goal is an agent that conquers the Serpulo and Erekir campaigns by itself. This repository is at
-**phase 0**: a solid base and one complete skill.
+**phase 1**: it runs an industry by itself, and what to build next is decided by a policy learned from matches in the real
+game.
 
 ## What it does today
 
-Given a match it has never seen, the agent
+Given a match on Serpulo that it has never seen, the agent
 
 1. reads the terrain, the core and the technology available to the player;
-2. chooses the ore that is most useful right now;
-3. designs a line of drills and conveyors to the core, around the obstacles it finds;
-4. mines by hand, and researches blocks in the campaign, when something is missing;
-5. builds the line with the player's own unit, paying the normal price in the normal time;
-6. measures what really arrives at the core, and
-7. replans when something goes wrong: a blocked tile, a destroyed conveyor, a stolen stock, the death of its unit.
+2. proposes projects: mines, graphite presses, silicon smelters and other simple factories, generators and power nodes,
+   better drills, extensions, repairs, clearing of ruins;
+3. chooses among them with a policy, and changes its mind when the situation does;
+4. designs the project around what stands there, with junctions and bridges where belts have to cross;
+5. builds it with the player's own unit, paying the normal price in the normal time, and mines by hand or researches in
+   the campaign when something is missing;
+6. measures what really arrives at the core, for as long as the match lasts, and
+7. acts on what it measures: a machine that lacks input is fed, one that lacks power gets a generator, a broken line is
+   repaired.
 
-It does not fight, manage power, produce units or choose sectors yet. See the [roadmap](docs/roadmap.md).
+It does not defend itself, fight, produce units or choose sectors yet. See the [roadmap](docs/roadmap.md).
 
-**There is no machine learning here.** The agent uses utility scores to choose goals, a hierarchical task network (HTN) to
-break them down, Dijkstra's algorithm for routes, and a greedy search to place drills. Results and their limits are in
-[experiments](docs/experiments.md).
+## What is learned, and what is not
+
+A policy gives a score to every project from 29 general features, such as how scarce the product is, what it costs and
+how long it takes. **Its weights are learned** by the cross-entropy method from thousands of matches of half an hour, on
+generated maps that change every generation. Policies are chosen on a second set of maps and judged once on a third.
+[How the agent learns](docs/learning.md) explains the method, and [experiments](docs/experiments.md) reports how the
+learned policy compares with one written by hand.
+
+How to build is not learned. A hierarchical task network breaks projects down, Dijkstra's algorithm finds routes, and
+searches place drills, factories and power nodes. The learned policy runs in microseconds, with no network and no graphics
+card.
 
 ## Playing with it
 
@@ -61,6 +73,7 @@ The keys can be changed in the game's own settings. A small panel in the corner 
 
 - [Architecture](docs/architecture.md) and [the contract between agent and game](docs/contract.md)
 - [Building, testing and running experiments](docs/development.md)
+- [How the agent learns](docs/learning.md)
 - [Experiments and results](docs/experiments.md)
 - [Decisions](docs/adr/README.md)
 - [Dependencies and licences](docs/dependencies.md)
@@ -69,13 +82,14 @@ The keys can be changed in the game's own settings. A small panel in the corner 
 ## Em português
 
 O M.A.R.K. é um agente autônomo que joga Mindustry pelas regras normais, no seu computador e sem depender de nuvem. Na
-fase atual ele domina uma habilidade completa: observa o mapa, escolhe um minério, projeta e constrói uma linha de
-extração até o núcleo, confere se os recursos chegam de verdade e replaneja quando algo dá errado. Na campanha, também
-minera à mão e pesquisa as tecnologias que faltam.
+fase atual ele administra uma indústria em Serpulo: abre minas, fabrica grafite e silício, gera energia, troca brocas,
+conserta o que quebra e mede o que de fato chega ao núcleo. Na campanha, também minera à mão e pesquisa as tecnologias que
+faltam. Ainda não se defende nem combate.
 
-Não há aprendizado de máquina: as decisões vêm de planejamento clássico, documentado neste repositório. Para jogar, rode
-`./gradlew :mod:runGame` e aperte <kbd>F6</kbd> dentro de uma partida. <kbd>F7</kbd> interrompe o agente, e mover a
-unidade devolve o controle a você.
+A escolha do próximo projeto é feita por uma política cujos pesos foram aprendidos em milhares de partidas no motor real
+do jogo. Como construir continua sendo planejamento clássico. O [método](docs/learning.md) e os
+[resultados](docs/experiments.md) estão documentados em inglês. Para jogar, rode `./gradlew :mod:runGame` e aperte
+<kbd>F6</kbd> dentro de uma partida. <kbd>F7</kbd> interrompe o agente, e mover a unidade devolve o controle a você.
 
 ## Licence
 
