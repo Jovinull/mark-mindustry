@@ -40,6 +40,7 @@ import java.util.TreeMap;
  * lab evaluate &lt;output&gt; &lt;manifest&gt; &lt;minutes&gt; &lt;workers&gt; &lt;policy&gt;...
  *                                                          compares frozen policies; the first is the reference
  * lab episode  &lt;output&gt; &lt;policy&gt; &lt;minutes&gt; &lt;scenario&gt;...    industrial matches, one after another, with their logs
+ * lab export   &lt;output&gt; &lt;scenario&gt;...                    writes scenarios as map files for the visual game
  * lab batch    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt; [goals]    first mining lines on generated maps
  * lab chaos    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt;            the same, with accidents during construction
  * lab maps     &lt;output&gt; &lt;map&gt;...                           first mining line on the game's own maps
@@ -113,6 +114,14 @@ public final class LabMain {
             }
             case "episode" -> episodes(Policies.named(args[2]), Integer.parseInt(args[3]),
                 List.of(args).subList(4, args.length));
+            case "export" -> {
+                for (int i = 2; i < args.length; i++) {
+                    IndustrialMap scenario = IndustrialMap.named(args[i]);
+                    game.reset(scenario.seed());
+                    scenario.start(game);
+                    game.save(output.resolve(args[i] + ".msav"));
+                }
+            }
             case "bench" -> bench();
             case "latency" -> Latency.run(game, output, Policies.named(args[2]));
             default -> throw new IllegalArgumentException("unknown command " + args[0]);

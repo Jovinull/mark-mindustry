@@ -5,6 +5,7 @@ import mark.core.agent.Goal;
 import mark.core.agent.GoalPlan;
 import mark.core.contract.BlockSpec;
 import mark.core.contract.BuildingView;
+import mark.core.contract.ItemSpec;
 import mark.core.contract.Observation;
 import mark.core.contract.PlayerView;
 import mark.core.contract.Relation;
@@ -161,6 +162,28 @@ class IndustryModuleTest {
         BlockSpec forbidden = new BlockSpec("mechanical-drill", BlockSpec.Kind.DRILL, 2, false, stock(12), false, false,
             stock(), TestMap.BIG_DRILL.drillTicks(), 0, 0, 0, 20, null);
         assertFalse(offers(observe(1000, MINER, List.of(TestMap.CONVEYOR, forbidden), List.of()), Type.MINE));
+    }
+
+    /** In the campaign nothing that costs lead can be researched before the core has seen some. */
+    @Test
+    void minesWhatWasNeverDiscoveredAlthoughNothingNeedsItYet() {
+        assertFalse(minesLead(true));
+        assertTrue(minesLead(false));
+    }
+
+    private boolean minesLead(boolean discovered) {
+        TestMap map = TestMap.parse(
+            "..............",
+            "ll.........CCC",
+            "ll.........CCC",
+            "...........CCC",
+            "..............");
+        Observation o = map.observation(1, stock(1000), List.of(), MINER, map.terrain(), UNLOCKED);
+        List<ItemSpec> items = o.items.stream().map(item -> item.name().equals("lead")
+            ? new ItemSpec(item.index(), item.name(), item.hardness(), item.lowPriority(), discovered) : item).toList();
+        Observation obs = new Observation(o.tick, o.paused, o.sector, o.waves, o.rules, items, o.blocks, o.terrain, o.cores,
+            o.stock, o.delivered, o.capacity, o.buildings, o.units, o.power, o.player);
+        return candidates(obs).stream().anyMatch(one -> one.type() == Type.MINE && "lead".equals(one.product()));
     }
 
     @Test

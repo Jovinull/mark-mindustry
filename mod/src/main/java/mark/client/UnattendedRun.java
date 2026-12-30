@@ -14,8 +14,11 @@ import mark.game.RunMode;
 import mindustry.Vars;
 import mindustry.game.EventType.Trigger;
 import mindustry.game.Gamemode;
+import mindustry.io.MapIO;
 import mindustry.maps.Map;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 
@@ -24,7 +27,8 @@ import java.util.Arrays;
  * the buttons a person would: choose a sector, start the agent, close the game. Configured with system properties:
  *
  * <ul>
- *   <li>{@code mark.play}: {@code sector:<preset>} for the campaign or {@code map:serpulo/<name>} for a custom match;
+ *   <li>{@code mark.play}: {@code sector:<preset>} for the campaign, {@code map:serpulo/<name>} for a custom match on
+ *       one of the game's maps or {@code file:<path>} for one on a map file, with the rules stored in it;
  *   <li>{@code mark.mode}: a {@link RunMode};
  *   <li>{@code mark.goals}: goals to achieve before finishing;
  *   <li>{@code mark.policy}: policy file to play with, instead of the usual one;
@@ -92,6 +96,13 @@ final class UnattendedRun {
         String name = target.substring(target.indexOf(':') + 1);
         if (target.startsWith("sector:")) {
             Vars.control.playSector(Vars.content.sector(name).sector);
+        } else if (target.startsWith("file:")) {
+            try {
+                Map map = MapIO.createMap(new Fi(name), true);
+                Vars.control.playMap(map, map.rules());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         } else {
             Map map = Vars.maps.loadInternalMap(name);
             Vars.control.playMap(map, map.applyRules(Gamemode.survival));

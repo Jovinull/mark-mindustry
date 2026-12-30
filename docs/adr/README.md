@@ -10,3 +10,6 @@ new record replaces it.
 5. [Plan on snapshots, in another thread](0005-snapshots.md)
 6. [Test on the real game, deterministically](0006-laboratory.md)
 7. [Fair play is enforced by the adapter](0007-fair-play.md)
+8. [A learned policy chooses projects; planners build them](0008-learned-policy.md)
+9. [The judge does not listen to the agent](0009-independent-measurement.md)
+10. [Snapshots share what did not change](0010-shared-snapshots.md)

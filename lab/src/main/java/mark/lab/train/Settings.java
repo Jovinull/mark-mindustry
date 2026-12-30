@@ -27,7 +27,7 @@ import java.util.TreeMap;
  */
 record Settings(String method, long seed, int population, int elites, int generations, int batches, int minutes,
                 int validateEach, int validation, double spread, int workers, int heap, double hours) {
-    private static final Settings DEFAULT = new Settings("cem", 1, 32, 8, 20, 1, 30, 2, 3, 1, 6, 900, 12);
+    private static final Settings DEFAULT = new Settings("cem", 1, 32, 8, 20, 1, 30, 2, 3, 1, 4, 900, 12);
 
     Settings {
         if (!method.equals("cem") && !method.equals("random")) throw new IllegalArgumentException("method " + method);

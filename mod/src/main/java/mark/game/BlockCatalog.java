@@ -59,14 +59,16 @@ final class BlockCatalog implements Disposable {
 
     void invalidate() {
         blocks = null;
+        items = null;
     }
 
     List<ItemSpec> items() {
         if (items == null) {
-            items = new ArrayList<>();
+            List<ItemSpec> described = new ArrayList<>();
             for (Item item : Vars.content.items()) {
-                items.add(new ItemSpec(item.id, item.name, item.hardness, item.lowPriority));
+                described.add(new ItemSpec(item.id, item.name, item.hardness, item.lowPriority, item.unlockedNowHost()));
             }
+            items = List.copyOf(described);
         }
         return items;
     }

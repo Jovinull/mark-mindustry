@@ -193,9 +193,9 @@ public final class IndustryModule implements AgentModule {
                 supply.seconds, 0, false));
         }
 
-        /** Whether anything the agent can build costs or consumes this item. */
+        /** Whether anything the agent can build costs or consumes this item, or might once the item is discovered. */
         boolean useful(int item) {
-            return obs.blocks.stream().filter(BlockSpec::obtainable).anyMatch(block -> block.cost().get(item) > 0
+            return !obs.items.get(item).discovered() || obs.blocks.stream().filter(BlockSpec::obtainable).anyMatch(block -> block.cost().get(item) > 0
                 || block.recipe() != null && (block.recipe().inputs().get(item) > 0 || block.recipe().burns(item)));
         }
 
