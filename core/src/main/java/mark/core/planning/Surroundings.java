@@ -22,8 +22,9 @@ public final class Surroundings {
     private final BitSet occupied = new BitSet();
     private final BitSet besideAcceptor = new BitSet();
     private final BitSet besideEmitter = new BitSet();
-    /** Belts that lead into each tile. */
-    private final Map<Integer, Integer> mouths = new HashMap<>();
+    /** Tiles that a belt leads into, and those that several do. */
+    private final BitSet mouths = new BitSet();
+    private final BitSet merges = new BitSet();
     /** Rotation of each existing belt, by tile. */
     private final Map<Integer, Integer> belts = new HashMap<>();
 
@@ -43,7 +44,7 @@ public final class Surroundings {
                 if (machine.rotates()) belts.put(terrain.index(machine.x(), machine.y()), machine.rotation());
                 int x = machine.x() + Terrain.DX[machine.rotation()];
                 int y = machine.y() + Terrain.DY[machine.rotation()];
-                if (terrain.inside(x, y)) mouths.merge(terrain.index(x, y), 1, Integer::sum);
+                if (terrain.inside(x, y)) (mouths.get(terrain.index(x, y)) ? merges : mouths).set(terrain.index(x, y));
             }
             if (!accepts && !emits) continue;
             for (int i = 0; i < machine.size(); i++) {
@@ -88,7 +89,7 @@ public final class Surroundings {
 
     /** Whether a machine or a belt would push items into something that takes them on this tile. */
     public boolean besideEmitter(int tile) {
-        return besideEmitter.get(tile) || mouths.containsKey(tile);
+        return besideEmitter.get(tile) || mouths.get(tile);
     }
 
     /**
@@ -97,7 +98,7 @@ public final class Surroundings {
      */
     public int straightBelt(int tile) {
         Integer rotation = belts.get(tile);
-        if (rotation == null || besideEmitter.get(tile) || mouths.getOrDefault(tile, 0) != 1) return -1;
+        if (rotation == null || besideEmitter.get(tile) || !mouths.get(tile) || merges.get(tile)) return -1;
         int x = tile % terrain.width;
         int y = tile / terrain.width;
         if (!terrain.inside(x - Terrain.DX[rotation], y - Terrain.DY[rotation])

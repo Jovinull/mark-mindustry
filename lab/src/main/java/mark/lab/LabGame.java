@@ -30,7 +30,12 @@ import mindustry.mod.Mod;
 import mindustry.net.Net;
 import mindustry.ui.Fonts;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 /**
  * The official simulation without graphics, advanced one tick at a time by the caller.
@@ -112,6 +117,19 @@ public final class LabGame {
     public static synchronized LabGame launch(Path dataDirectory) {
         if (instance == null) instance = new LabGame(dataDirectory);
         return instance;
+    }
+
+    /** The same with files that are deleted when the process ends. */
+    public static LabGame launch() throws IOException {
+        Path directory = Files.createTempDirectory("mark-lab");
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            try (Stream<Path> files = Files.walk(directory)) {
+                files.sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+            } catch (IOException e) {
+                System.err.println("left " + directory + ": " + e);
+            }
+        }));
+        return launch(directory);
     }
 
     /** Ends the current match and seeds every random decision of the next one. */

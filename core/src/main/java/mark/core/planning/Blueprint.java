@@ -85,7 +85,7 @@ public record Blueprint(Purpose purpose, String product, List<Section> sections,
     /** A junction where two sections cross belongs to both, but is one block. */
     private void addBelt(Section section, List<Placement> all) {
         for (Placement piece : section.belt) {
-            boolean shared = all.contains(piece) && sections.stream()
+            boolean shared = !piece.rotates() && all.contains(piece) && sections.stream()
                 .anyMatch(other -> other != section && other.belt.contains(piece));
             if (!shared) all.add(piece);
         }

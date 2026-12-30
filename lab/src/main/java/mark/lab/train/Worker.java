@@ -11,7 +11,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,9 @@ public final class Worker {
     public static void run() throws IOException {
         PrintStream answers = System.out;
         System.setOut(System.err);
-        Episode episode = new Episode(LabGame.launch(Files.createTempDirectory("mark-worker")));
+        // Nothing that refers to the game's content may be loaded before the game is.
+        LabGame game = LabGame.launch();
+        Episode episode = new Episode(game);
         BufferedReader jobs = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
         for (String line = jobs.readLine(); line != null; line = jobs.readLine()) {
             Map<?, ?> job = (Map<?, ?>) Json.parse(line);

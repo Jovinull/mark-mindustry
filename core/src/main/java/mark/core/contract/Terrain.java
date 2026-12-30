@@ -31,6 +31,8 @@ public final class Terrain {
     public final long version;
     private final byte[] flags;
     private final byte[] ore;
+    /** Tiles of every ore, grouped by item; the same for every terrain with the same ore. */
+    private volatile int[][] deposits;
 
     /** Takes ownership of the arrays; callers must not modify them afterwards. */
     public Terrain(int width, int height, long version, byte[] flags, byte[] ore) {
@@ -85,13 +87,36 @@ public final class Terrain {
         return ore[index];
     }
 
+    /** Every tile with ore of an item, in ascending order. The array is shared and must not be changed. */
+    public int[] deposits(int item) {
+        int[][] all = deposits;
+        if (all == null) {
+            int[] count = new int[Byte.MAX_VALUE + 1];
+            for (byte one : ore) if (one >= 0) count[one]++;
+            all = new int[count.length][];
+            for (int i = 0; i < all.length; i++) {
+                all[i] = new int[count[i]];
+                count[i] = 0;
+            }
+            for (int tile = 0; tile < ore.length; tile++) if (ore[tile] >= 0) all[ore[tile]][count[ore[tile]]++] = tile;
+            deposits = all;
+        }
+        return all[item];
+    }
+
+    private Terrain with(byte[] changed) {
+        Terrain copy = new Terrain(width, height, version, changed, ore);
+        copy.deposits = deposits;
+        return copy;
+    }
+
     /** A terrain whose tiles in {@code blocked} (tile indices) can no longer be built on. */
     public Terrain withBlocked(Iterable<Integer> blocked) {
         byte[] copy = flags.clone();
         for (int index : blocked) {
             copy[index] &= ~(FREE | EMPTY);
         }
-        return new Terrain(width, height, version, copy, ore);
+        return with(copy);
     }
 
     /** A terrain whose tiles in {@code freed} (tile indices) count as free. */
@@ -100,6 +125,6 @@ public final class Terrain {
         for (int index : freed) {
             copy[index] |= FREE;
         }
-        return new Terrain(width, height, version, copy, ore);
+        return with(copy);
     }
 }

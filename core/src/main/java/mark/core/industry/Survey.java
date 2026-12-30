@@ -65,26 +65,36 @@ final class Survey {
         this.distance = distances();
     }
 
+    private static final class Bucket {
+        int[] tiles = new int[256];
+        int size;
+
+        void add(int tile) {
+            if (size == tiles.length) tiles = Arrays.copyOf(tiles, 2 * size);
+            tiles[size++] = tile;
+        }
+    }
+
     /** Length of the way to the nearest core from every tile, with a bucket queue. */
     private int[] distances() {
         int[] best = new int[terrain.size()];
         Arrays.fill(best, FAR);
-        List<List<Integer>> buckets = new ArrayList<>();
-        for (int i = 0; i <= OBSTACLE; i++) buckets.add(new ArrayList<>());
+        Bucket[] buckets = new Bucket[OBSTACLE + 1];
+        for (int i = 0; i < buckets.length; i++) buckets[i] = new Bucket();
         for (CoreView core : obs.cores) {
             for (int y = core.minY(); y < core.minY() + core.size(); y++) {
                 for (int x = core.minX(); x < core.minX() + core.size(); x++) {
                     best[terrain.index(x, y)] = 0;
-                    buckets.get(0).add(terrain.index(x, y));
+                    buckets[0].add(terrain.index(x, y));
                 }
             }
         }
         int empty = 0;
         for (int at = 0; empty <= OBSTACLE; at++) {
-            List<Integer> bucket = buckets.get(at % (OBSTACLE + 1));
-            empty = bucket.isEmpty() ? empty + 1 : 0;
-            for (int i = 0; i < bucket.size(); i++) {
-                int tile = bucket.get(i);
+            Bucket bucket = buckets[at % buckets.length];
+            empty = bucket.size == 0 ? empty + 1 : 0;
+            for (int i = 0; i < bucket.size; i++) {
+                int tile = bucket.tiles[i];
                 if (best[tile] != at) continue;
                 int x = tile % terrain.width;
                 int y = tile / terrain.width;
@@ -96,45 +106,43 @@ final class Survey {
                     int cost = at + (cleared.buildable(next) ? 1 : OBSTACLE);
                     if (cost < best[next]) {
                         best[next] = cost;
-                        buckets.get(cost % (OBSTACLE + 1)).add(next);
+                        buckets[cost % buckets.length].add(next);
                     }
                 }
             }
-            bucket.clear();
+            bucket.size = 0;
         }
         return best;
     }
 
     /** The most promising free field of an item, or null. */
     Field field(int item) {
+        int[] deposits = terrain.deposits(item);
+        if (deposits.length == 0) return null;
         int w = terrain.width;
         int h = terrain.height;
         int[] sum = new int[(w + 1) * (h + 1)];
-        boolean any = false;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int tile = y * w + x;
                 int here = terrain.ore(tile) == item && cleared.buildable(tile) ? 1 : 0;
-                any |= here == 1;
                 sum[(y + 1) * (w + 1) + x + 1] = here + sum[y * (w + 1) + x + 1] + sum[(y + 1) * (w + 1) + x]
                     - sum[y * (w + 1) + x];
             }
         }
-        if (!any) return null;
         Field best = null;
         double bestScore = 0;
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int tile = y * w + x;
-                if (terrain.ore(tile) != item || !cleared.buildable(tile) || distance[tile] == FAR) continue;
-                int x0 = Math.max(0, x - WINDOW), x1 = Math.min(w, x + WINDOW + 1);
-                int y0 = Math.max(0, y - WINDOW), y1 = Math.min(h, y + WINDOW + 1);
-                int tiles = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];
-                double score = Math.min(tiles, 40) / (distance[tile] + 20.0);
-                if (score > bestScore) {
-                    bestScore = score;
-                    best = new Field(distance[tile], tiles * COVERAGE);
-                }
+        for (int tile : deposits) {
+            if (!cleared.buildable(tile) || distance[tile] == FAR) continue;
+            int x = tile % w;
+            int y = tile / w;
+            int x0 = Math.max(0, x - WINDOW), x1 = Math.min(w, x + WINDOW + 1);
+            int y0 = Math.max(0, y - WINDOW), y1 = Math.min(h, y + WINDOW + 1);
+            int tiles = sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0];
+            double score = Math.min(tiles, 40) / (distance[tile] + 20.0);
+            if (score > bestScore) {
+                bestScore = score;
+                best = new Field(distance[tile], tiles * COVERAGE);
             }
         }
         return best;
@@ -169,7 +177,8 @@ final class Survey {
     }
 
     private static long key(int x, int y) {
-        return (long) x << 32 | y;
+        // Spread over the low bits, which the hash of a long would otherwise fold together.
+        return x * 100_003L + y;
     }
 
     private Placement placement(BuildingView building, boolean crossable) {

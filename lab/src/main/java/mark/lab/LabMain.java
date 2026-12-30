@@ -62,7 +62,7 @@ public final class LabMain {
     private LabMain(Path output) throws IOException {
         this.output = output;
         Files.createDirectories(output);
-        this.game = LabGame.launch(Files.createTempDirectory("mark-lab"));
+        this.game = LabGame.launch();
     }
 
     public static void main(String[] args) throws IOException {
@@ -70,16 +70,16 @@ public final class LabMain {
         switch (args[0]) {
             case "worker" -> Worker.run();
             case "train" -> {
-                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                LabGame.launch();
                 Trainer.run(Path.of(args[1]), List.of(args).subList(2, args.length), commit());
             }
             case "manifest" -> {
-                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                LabGame.launch();
                 Manifest.create(Partition.valueOf(args[2].toUpperCase(Locale.ROOT)), Long.parseLong(args[3]),
                     Integer.parseInt(args[4])).write(Path.of(args[1]));
             }
             case "evaluate" -> {
-                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                LabGame.launch();
                 Evaluation.run(Path.of(args[1]), Path.of(args[2]), List.of(args).subList(5, args.length),
                     Integer.parseInt(args[3]), Integer.parseInt(args[4]), commit());
             }

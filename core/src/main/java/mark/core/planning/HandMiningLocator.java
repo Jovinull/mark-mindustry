@@ -33,33 +33,29 @@ public final class HandMiningLocator {
     public static Spot find(Observation obs, int item) {
         PlayerView player = obs.player;
         if (!player.alive() || player.mineTier() < obs.items.get(item).hardness()) return null;
-        double reach = player.mineRange() * MINE_MARGIN;
-        double transfer = player.transferRange() * TRANSFER_MARGIN;
-        Spot near = find(obs, item, reach, reach + transfer);
-        return near != null ? near : find(obs, item, reach, FARTHEST);
-    }
-
-    private static Spot find(Observation obs, int item, double reach, double limit) {
         Terrain terrain = obs.terrain;
-        double transfer = obs.player.transferRange() * TRANSFER_MARGIN;
-        Spot best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (CoreView core : obs.cores) {
-            int span = (int) Math.ceil(limit);
-            for (int y = Math.max(0, core.y() - span); y <= Math.min(terrain.height - 1, core.y() + span); y++) {
-                for (int x = Math.max(0, core.x() - span); x <= Math.min(terrain.width - 1, core.x() + span); x++) {
-                    if (terrain.ore(x, y) != item) continue;
-                    if (!terrain.has(x, y, Terrain.KNOWN | Terrain.EMPTY | Terrain.HAND_MINABLE)) continue;
-                    double distance = Math.hypot(x - core.x(), y - core.y());
-                    if (distance >= bestDistance || distance > limit) continue;
-                    // Hover on the line between ore and core, as close to the core as the mining range allows.
-                    double step = Math.min(reach, distance) / Math.max(distance, 1e-6);
-                    bestDistance = distance;
-                    best = new Spot(new TilePos(x, y), (float) (x + (core.x() - x) * step),
-                        (float) (y + (core.y() - y) * step), distance > reach + transfer);
-                }
+        CoreView home = null;
+        int nearest = -1;
+        double best = FARTHEST * FARTHEST;
+        for (int tile : terrain.deposits(item)) {
+            if (!terrain.has(tile, Terrain.KNOWN | Terrain.EMPTY | Terrain.HAND_MINABLE)) continue;
+            for (CoreView core : obs.cores) {
+                double dx = tile % terrain.width - core.x();
+                double dy = tile / terrain.width - core.y();
+                if (dx * dx + dy * dy >= best) continue;
+                best = dx * dx + dy * dy;
+                nearest = tile;
+                home = core;
             }
         }
-        return best;
+        if (home == null) return null;
+        int x = nearest % terrain.width;
+        int y = nearest / terrain.width;
+        double distance = Math.sqrt(best);
+        double reach = player.mineRange() * MINE_MARGIN;
+        // Hover on the line between ore and core, as close to the core as the mining range allows.
+        double step = Math.min(reach, distance) / Math.max(distance, 1e-6);
+        return new Spot(new TilePos(x, y), (float) (x + (home.x() - x) * step), (float) (y + (home.y() - y) * step),
+            distance > reach + player.transferRange() * TRANSFER_MARGIN);
     }
 }
