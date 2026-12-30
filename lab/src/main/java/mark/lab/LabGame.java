@@ -29,6 +29,7 @@ import mindustry.maps.Map;
 import mindustry.mod.Mod;
 import mindustry.net.Net;
 import mindustry.ui.Fonts;
+import mindustry.world.Block;
 
 import java.io.File;
 import java.io.IOException;
@@ -93,6 +94,12 @@ public final class LabGame {
         Vars.mods.loadScripts();
         Vars.content.createModContent();
         Vars.content.init();
+        // The pitch of these sounds depends on the time of day and draws from the same random numbers as the match, so
+        // that no two matches would be the same.
+        for (Block block : Vars.content.blocks()) {
+            block.placePitchChange = false;
+            block.breakPitchChange = false;
+        }
         Vars.bases.load();
         Vars.logic = new Logic();
         Vars.netServer = new NetServer();
@@ -134,6 +141,8 @@ public final class LabGame {
 
     /** Ends the current match and seeds every random decision of the next one. */
     public void reset(long seed) {
+        // The game would carry bodies that were just born over to the next match, where they push others around.
+        Vars.unitPhysics.begin();
         Vars.logic.reset();
         player.reset();
         posted.clear();

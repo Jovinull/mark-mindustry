@@ -67,6 +67,18 @@ class EpisodeTest extends LabTest {
         }
     }
 
+    /** The body of a unit that had just appeared when its match ended used to push the unit of the next match around. */
+    @Test
+    void theUnitOfThePreviousMatchIsGone() {
+        begin(plain(14), 1);
+        begin(plain(14), 1);
+        float x = game.player.unit().x;
+        float y = game.player.unit().y;
+        for (int i = 0; i < 5; i++) game.step();
+        assertEquals(x, game.player.unit().x, 0.5);
+        assertEquals(y, game.player.unit().y, 0.5);
+    }
+
     /** The audit counts what the game counts, for machines the agent knows nothing about. */
     @Test
     void theAuditDoesNotDependOnTheAgent() {
