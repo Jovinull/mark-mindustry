@@ -4,6 +4,7 @@ import mark.core.agent.MarkKernel;
 import mark.core.memory.Memory;
 import mark.core.planning.Blueprint;
 import mark.core.planning.Placement;
+import mark.game.RunMode;
 import mindustry.Vars;
 import mindustry.gen.Building;
 import mindustry.type.Item;
@@ -38,7 +39,7 @@ abstract class LabTest {
     }
 
     LabRun begin(Scenario scenario, int goals, Memory memory) {
-        run = new LabRun(game, scenario, LabRun.options(goals), memory, null);
+        run = new LabRun(game, scenario, LabRun.options(RunMode.DEVELOPMENT, goals, new Miner()), memory, null);
         return run;
     }
 

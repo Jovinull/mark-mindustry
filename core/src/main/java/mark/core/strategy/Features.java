@@ -21,13 +21,13 @@ import java.util.Set;
  */
 public final class Features {
     /** Changes whenever the meaning or the order of the features does. */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** Position of each contextual feature, after the indicators of the project's type. */
     public enum Context {
         /** How little of the product is in stock. */
         SCARCITY,
-        /** How little of the product arrives. */
+        /** How little of the product arrives, counting what finished installations are about to deliver. */
         FLOW_NEED,
         /** How processed the product is. */
         TIER,
@@ -101,6 +101,15 @@ public final class Features {
             byHand[i] = HandMiningLocator.find(obs, i) != null;
             if (worth[i] <= 1) raw += income[i];
         }
+        // Otherwise the next decision, taken while the first ore is still on its way, would order the same again.
+        double[] promised = income.clone();
+        for (Installation one : situation.memory().installations()) {
+            if (one.blueprint().product() == null) continue;
+            int item = obs.item(one.blueprint().product()).index();
+            if (one.state() == Installation.State.UNPROVEN) promised[item] += one.blueprint().expectedRate();
+            // After a restart only the memory knows what already runs.
+            if (one.state() == Installation.State.PROVEN && !situation.ledger().settled()) promised[item] += one.rate();
+        }
         double maturity = Math.min(1, raw / (2 * RAW_RATE));
         Set<Integer> useful = new HashSet<>();
         for (BlockSpec block : obs.blocks) {
@@ -119,7 +128,7 @@ public final class Features {
                 double stock = obs.stock.get(item);
                 double tier = tier(value);
                 set(x, Context.SCARCITY, 1 - Math.min(1, stock / Math.min(COMFORTABLE_STOCK, obs.capacity * 0.8)));
-                set(x, Context.FLOW_NEED, 1 - Math.min(1, income[item] / (value > 1 ? PRODUCT_RATE : RAW_RATE)));
+                set(x, Context.FLOW_NEED, 1 - Math.min(1, promised[item] / (value > 1 ? PRODUCT_RATE : RAW_RATE)));
                 set(x, Context.TIER, tier);
                 set(x, Context.GAIN, squash(estimate.rate() * value, 2));
                 set(x, Context.PAYBACK, squash(estimate.cost().total() / Math.max(1e-3, estimate.rate() * value), 120));

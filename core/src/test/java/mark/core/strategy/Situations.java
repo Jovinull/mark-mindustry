@@ -30,6 +30,6 @@ final class Situations {
     static Situation situation(double income, Map<String, Integer> failures, String current) {
         List<Double> flow = Collections.nCopies(TestMap.ITEMS.size(), income);
         return new Situation(new Memory.Snapshot(List.of(), List.of(), List.of(), List.of(), Set.of(), failures),
-            new Ledger.Reading(Map.of(), flow, flow), current);
+            new Ledger.Reading(Map.of(), flow, flow, true), current);
     }
 }

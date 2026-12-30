@@ -40,8 +40,9 @@ public final class Ledger {
      *
      * @param income   items per second that buildings have recently brought to the cores
      * @param balance  items per second by which the stock has recently changed, whatever the reason
+     * @param settled  whether the match has been watched for long enough to know the two; they are 0 until then
      */
-    public record Reading(Map<Integer, Health> health, List<Double> income, List<Double> balance) {
+    public record Reading(Map<Integer, Health> health, List<Double> income, List<Double> balance, boolean settled) {
         public Reading {
             health = Map.copyOf(health);
             income = List.copyOf(income);
@@ -154,11 +155,11 @@ public final class Ledger {
         Double[] balance = new Double[obs.items.size()];
         Sample oldest = samples.peekFirst();
         double seconds = oldest == null ? 0 : (obs.tick - oldest.tick) / 60.0;
+        boolean known = seconds >= 5;
         for (int i = 0; i < income.length; i++) {
-            boolean known = seconds >= 5;
             income[i] = known ? (obs.delivered.get(i) - oldest.delivered.get(i)) / seconds : 0.0;
             balance[i] = known ? (obs.stock.get(i) - oldest.stock.get(i)) / seconds : 0.0;
         }
-        return new Reading(health, List.of(income), List.of(balance));
+        return new Reading(health, List.of(income), List.of(balance), known);
     }
 }

@@ -46,7 +46,7 @@ class AutonomyTest extends LabTest {
         assertTrue(run.playToEnd(8 * MINUTE), () -> run.result().toString());
 
         assertTrue(run.trueRate(Items.copper, 20 * 60) > 0.2, "copper stopped arriving");
-        assertTrue(run.trueRate(Items.lead, 20 * 60) > 0.2, "lead does not arrive");
+        assertTrue(run.trueRate(Items.lead, 20 * 60) > 0.2, () -> "lead does not arrive " + run.memory.installations().stream().map(one -> one.goal() + one.state()).toList() + run.result());
     }
 
     /** Ore too far away to be mined by hand: the agent has to make do with what it starts with. */
@@ -87,12 +87,12 @@ class AutonomyTest extends LabTest {
         assertEquals(MarkKernel.State.RUNNING, kernel().state());
     }
 
-    /** Surrounds the core with rock, at a distance that leaves no ore inside. */
+    /** Surrounds the core with rock too thick for a bridge, at a distance that leaves no ore inside. */
     private static void wallOffOres() {
         var core = game.player.core().tile;
         Vars.world.tiles.eachTile(tile -> {
             double distance = Math.max(Math.abs(tile.x - core.x), Math.abs(tile.y - core.y));
-            if (distance == 5) tile.setBlock(Blocks.stoneWall);
+            if (distance >= 5 && distance <= 9) tile.setBlock(Blocks.stoneWall);
         });
     }
 }
