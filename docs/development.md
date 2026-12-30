@@ -77,6 +77,7 @@ The output holds `settings.json`, the state after every generation, `curve.jsonl
 
 ```sh
 scripts/lab.sh episode runs/one manual 30 near-1 damaged-2   # industrial matches with their event logs
+scripts/lab.sh episode runs/two manual 30 map:default/fork   # the same on a map of the game, without its waves
 scripts/lab.sh manifest set.json validation 20000 3          # fixes a set of scenarios, three of each family
 scripts/lab.sh export  runs/maps near-1                      # a scenario as a map file: -Pplay=file:<path>
 scripts/lab.sh batch   runs/batch 1 200                      # one mining line on each of 200 generated maps

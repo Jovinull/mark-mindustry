@@ -65,9 +65,12 @@ public final class Episode {
         this.game = game;
     }
 
-    public Map<String, Object> play(IndustrialMap scenario, Setup setup) {
-        Map<String, Object> result = Json.map("scenario", scenario.name(), "family", scenario.family().name(),
-            "seed", scenario.seed(), "partition", Partition.of(scenario.seed()).name(), "map", scenario.digest(),
+    public Map<String, Object> play(Scenario scenario, Setup setup) {
+        IndustrialMap industrial = scenario instanceof IndustrialMap map ? map : null;
+        Map<String, Object> result = Json.map("scenario", scenario.name(),
+            "family", industrial == null ? "GAME" : industrial.family().name(),
+            "seed", scenario.seed(), "partition", Partition.of(scenario.seed()).name(),
+            "map", industrial == null ? null : industrial.digest(), "deviation", scenario.deviation(),
             "experiment", setup.experiment, "mode", setup.mode.name(), "policy", setup.policy.id(), "policy_digest",
             setup.policy instanceof LinearPolicy linear ? PolicyFile.digest(linear.parameters()) : null,
             "minutes", setup.minutes, "score_version", Score.VERSION);
@@ -83,7 +86,7 @@ public final class Episode {
         return result;
     }
 
-    private void match(IndustrialMap scenario, Setup setup, double[][] control, Map<String, Object> result) {
+    private void match(Scenario scenario, Setup setup, double[][] control, Map<String, Object> result) {
         Memory memory = new Memory(null, new Identity(setup.experiment, setup.policy.id()));
         long begin = System.nanoTime();
         try (LabRun run = new LabRun(game, scenario, LabRun.options(setup.mode, 0, setup.policy), memory, setup.log)) {
@@ -112,7 +115,7 @@ public final class Episode {
     }
 
     /** What the same world yields when nobody touches it, so that nobody is credited with what was already there. */
-    private double[][] control(IndustrialMap scenario, int minutes) {
+    private double[][] control(Scenario scenario, int minutes) {
         return controls.computeIfAbsent(scenario.name() + "/" + minutes, key -> {
             double[][] rates = new double[minutes][Score.PRODUCTS.size()];
             try (LabRun run = new LabRun(game, scenario, LabRun.options(0), new Memory(null), null)) {

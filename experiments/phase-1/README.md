@@ -46,3 +46,14 @@ scripts/train.sh runs/cem-2    method=cem    seed=2 start=experiments/phase-1/po
     batches=2 generations=7 validateEach=1 validation=6 firstMap=2000
 scripts/train.sh runs/random-2 method=random seed=2 batches=2 generations=7 validateEach=1 validation=6 firstMap=2000
 ```
+
+## Maps of the game
+
+The generated scenarios of the test are new, but they come from the same generator as those of the training. As a further
+check, the policies also play the maps that ship with the game, which people drew. `game-maps.txt` holds every one of them
+that has no enemy buildings and has copper, lead, sand and coal within reach, a rule that looks at no result of a policy in
+this match. Waves are off, as in all scenarios of this phase. This check decides nothing: it is reported whatever it says.
+
+```sh
+scripts/lab.sh episode runs/game manual 30 $(sed 's/^/map:/' experiments/phase-1/game-maps.txt)
+```

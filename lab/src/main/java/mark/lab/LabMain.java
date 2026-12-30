@@ -39,7 +39,8 @@ import java.util.TreeMap;
  * lab manifest &lt;file&gt; &lt;partition&gt; &lt;first seed&gt; &lt;per family&gt;  fixes a set of scenarios
  * lab evaluate &lt;output&gt; &lt;manifest&gt; &lt;minutes&gt; &lt;workers&gt; &lt;policy&gt;...
  *                                                          compares frozen policies; the first is the reference
- * lab episode  &lt;output&gt; &lt;policy&gt; &lt;minutes&gt; &lt;scenario&gt;...    industrial matches, one after another, with their logs
+ * lab episode  &lt;output&gt; &lt;policy&gt; &lt;minutes&gt; &lt;scenario&gt;...    industrial matches, one after another, with their logs;
+ *                                                          map:&lt;map&gt; is one of the maps of the game, without waves
  * lab export   &lt;output&gt; &lt;scenario&gt;...                    writes scenarios as map files for the visual game
  * lab batch    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt; [goals]    first mining lines on generated maps
  * lab chaos    &lt;output&gt; &lt;first seed&gt; &lt;last seed&gt;            the same, with accidents during construction
@@ -132,16 +133,22 @@ public final class LabMain {
         Episode episode = new Episode(game);
         Path results = output.resolve("results.jsonl");
         for (String name : names) {
-            if (Partition.of(IndustrialMap.named(name).seed()) == Partition.TEST) {
+            Scenario scenario = scenario(name);
+            if (Partition.of(scenario.seed()) == Partition.TEST) {
                 throw new IllegalArgumentException(name + " is reserved for the final test; use evaluate");
             }
-            Path log = output.resolve("logs").resolve(name + "-" + policy.id() + ".jsonl");
-            Map<String, Object> result = episode.play(IndustrialMap.named(name),
+            Path log = output.resolve("logs").resolve(name.replaceAll("[^A-Za-z0-9-]", "_") + "-" + policy.id() + ".jsonl");
+            Map<String, Object> result = episode.play(scenario,
                 new Episode.Setup("development", RunMode.DEVELOPMENT, policy, minutes, log));
             Files.writeString(results, Json.write(result) + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND);
             System.out.printf(Locale.ROOT, "%s %s index %.1f %s %s%n", name, result.get("outcome"),
                 result.get("index") instanceof Double index ? index : Double.NaN, result.get("why"), result.get("wall_seconds"));
         }
+    }
+
+    /** An industrial scenario, or after {@code map:} one of the maps that ship with the game. */
+    private static Scenario scenario(String name) {
+        return name.startsWith("map:") ? Scenario.peaceful(Scenario.map(name.substring(4), 1)) : IndustrialMap.named(name);
     }
 
     private void batch(long first, long last, int goals) throws IOException {

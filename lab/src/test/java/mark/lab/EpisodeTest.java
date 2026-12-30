@@ -15,6 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class EpisodeTest extends LabTest {
@@ -65,6 +66,21 @@ class EpisodeTest extends LabTest {
         for (String key : List.of("index", "reward", "index_by_minute", "audit", "outcome")) {
             assertEquals(first.get(key), again.get(key), key);
         }
+    }
+
+    /** The maps of the game are played with their own rules, except that nobody attacks. */
+    @Test
+    void theMapsOfTheGameCanBePlayedToo() {
+        Scenario original = Scenario.map("default/fork", 1);
+        game.reset(1);
+        original.start(game);
+        assertTrue(Vars.state.rules.waves);
+        Map<String, Object> result = new Episode(game).play(Scenario.peaceful(original),
+            new Episode.Setup("test", RunMode.DEVELOPMENT, new ManualPolicy(), 4, null));
+        assertFalse(Vars.state.rules.waves);
+        assertTrue((Double) result.get("index") > 0, () -> result.toString());
+        assertEquals("GAME", result.get("family"));
+        assertEquals("no waves", result.get("deviation"));
     }
 
     /** The body of a unit that had just appeared when its match ended used to push the unit of the next match around. */
