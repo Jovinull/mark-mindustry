@@ -7,6 +7,11 @@ import mark.core.contract.Observation;
 import mark.core.contract.RulesView;
 import mark.core.industry.IndustryModule;
 import mark.core.memory.Memory;
+import mark.core.strategy.Commander;
+import mark.core.strategy.LinearPolicy;
+import mark.core.strategy.ManualPolicy;
+import mark.core.strategy.Policy;
+import mark.core.strategy.PolicyFile;
 import mark.core.telemetry.Metrics;
 import mark.core.telemetry.Telemetry;
 import mark.core.util.Json;
@@ -26,14 +31,18 @@ public final class AgentSession implements Disposable {
     /** Ticks between decisions: six per second at normal speed. */
     public static final int DEFAULT_INTERVAL = 10;
 
-    /** @param interval game ticks between decisions */
-    public record Options(RunMode mode, KernelConfig kernel, IndustryModule.Config industry, int interval) {
+    /**
+     * @param interval game ticks between decisions
+     * @param policy   takes the strategic decisions, and fixes how large an installation may be
+     */
+    public record Options(RunMode mode, KernelConfig kernel, int interval, Policy policy) {
         public static final Options DEFAULT = new Options(RunMode.DEVELOPMENT, KernelConfig.DEFAULT,
-            IndustryModule.Config.DEFAULT, DEFAULT_INTERVAL);
+            DEFAULT_INTERVAL, new ManualPolicy());
     }
 
     private final Options options;
     private final Player player;
+    private final String experiment;
     private final Metrics metrics = new Metrics();
     private final Telemetry telemetry;
     private final MindustryPort port;
@@ -45,10 +54,13 @@ public final class AgentSession implements Disposable {
                         BuildControls controls, Telemetry telemetry) {
         this.options = options;
         this.player = player;
+        this.experiment = memory.identity().experiment();
         this.telemetry = telemetry;
         this.port = new MindustryPort(player, research, metrics, controls);
-        this.kernel = new MarkKernel(options.kernel(), List.of(new IndustryModule(options.industry())), memory,
-            planner, telemetry, metrics);
+        IndustryModule.Config industry = new IndustryModule.Config(options.policy().maxDrills(),
+            IndustryModule.Config.DEFAULT.maxRoute());
+        this.kernel = new MarkKernel(options.kernel(), List.of(new IndustryModule(industry)),
+            new Commander(options.policy()), memory, planner, telemetry, metrics);
     }
 
     /**
@@ -67,9 +79,15 @@ public final class AgentSession implements Disposable {
         }
         if (kernel.state() != MarkKernel.State.PAUSED) {
             conditions = ObservationBuilder.conditions();
-            telemetry.event((long) Vars.state.tick, "session", Json.map("mode", options.mode().name(),
+            Map<String, Object> session = Json.map("mode", options.mode().name(),
                 "contract", Observation.CONTRACT_VERSION, "game_build", Version.buildString(),
-                "irregular_rules", rules.irregularities(), "conditions", conditions, "interval", options.interval()));
+                "irregular_rules", rules.irregularities(), "conditions", conditions, "interval", options.interval(),
+                "experiment", experiment, "policy", options.policy().id());
+            // The name of a trained policy does not identify it; its weights do.
+            if (options.policy() instanceof LinearPolicy linear) {
+                session.put("policy_digest", PolicyFile.digest(linear.parameters()));
+            }
+            telemetry.event((long) Vars.state.tick, "session", session);
         }
         kernel.start(port);
         lastDecision = Double.NEGATIVE_INFINITY;
@@ -136,7 +154,7 @@ public final class AgentSession implements Disposable {
     public Map<String, Object> summary() {
         MarkKernel.Status status = kernel.status();
         return Json.map("state", status.state().name(), "achieved", status.achieved(), "failed", status.failed(),
-            "log_complete", telemetry.healthy(),
+            "policy", status.policy(), "log_complete", telemetry.healthy(),
             "metrics", metrics.summary());
     }
 

@@ -16,6 +16,7 @@ import mindustry.game.EventType.Trigger;
 import mindustry.game.Gamemode;
 import mindustry.maps.Map;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 
 /**
@@ -26,6 +27,7 @@ import java.util.Arrays;
  *   <li>{@code mark.play}: {@code sector:<preset>} for the campaign or {@code map:serpulo/<name>} for a custom match;
  *   <li>{@code mark.mode}: a {@link RunMode};
  *   <li>{@code mark.goals}: goals to achieve before finishing;
+ *   <li>{@code mark.policy}: policy file to play with, instead of the usual one;
  *   <li>{@code mark.timeout}: real seconds before giving up;
  *   <li>{@code mark.output}: directory for screenshots and the summary;
  *   <li>{@code mark.agent}: {@code false} to measure the game without the agent;
@@ -41,6 +43,8 @@ final class UnattendedRun {
     private final int goals = Integer.getInteger("mark.goals", 1);
     private final long timeout = Integer.getInteger("mark.timeout", 600) * 1_000_000_000L;
     private final boolean agent = !"false".equals(System.getProperty("mark.agent"));
+    private final Path policy = System.getProperty("mark.policy") == null ? null
+        : Path.of(System.getProperty("mark.policy"));
     private final Fi output = new Fi(System.getProperty("mark.output", "mark-output"));
 
     private final float[] frames = new float[1 << 20];
@@ -98,7 +102,7 @@ final class UnattendedRun {
         if (gameFrames == WARM_UP_FRAMES) {
             begin = now;
             shoot("start");
-            if (agent) mark.start(mode, goals);
+            if (agent) mark.start(mode, goals, policy);
         }
         if (gameFrames <= WARM_UP_FRAMES) return;
         if (gameFrames > WARM_UP_FRAMES + 2 && frameCount < frames.length) frames[frameCount++] = (now - lastFrame) / 1e6f;

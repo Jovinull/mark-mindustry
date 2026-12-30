@@ -43,7 +43,8 @@ final class Overlay {
     private void panel(Table table) {
         table.left().defaults().left();
         table.label(this::headline).style(Styles.outlineLabel).row();
-        table.label(this::detail).style(Styles.outlineLabel).color(Color.lightGray).fontScale(0.8f);
+        table.label(this::detail).style(Styles.outlineLabel).color(Color.lightGray).fontScale(0.8f).row();
+        table.label(this::policy).style(Styles.outlineLabel).color(Color.gray).fontScale(0.6f);
     }
 
     private CharSequence headline() {
@@ -60,7 +61,16 @@ final class Overlay {
         if (notice != null) return notice.startsWith("@") ? Core.bundle.get(notice.substring(1)) : notice;
         if (session == null) return Core.bundle.format("mark.hint", mark.toggleKeyCode());
         MarkKernel.Status status = session.kernel().status();
-        return status.activity() == null ? Core.bundle.get("mark.idle") : status.activity();
+        if (status.goal() == null) {
+            return "idle".equals(status.activity()) ? Core.bundle.get("mark.idle") : status.activity();
+        }
+        return Core.bundle.format("mark.goal", status.goal().toString()) + "\n" + status.activity() + "\n"
+            + Core.bundle.format("mark.reason", status.goal().reason());
+    }
+
+    private CharSequence policy() {
+        AgentSession session = mark.session();
+        return session == null ? "" : Core.bundle.format("mark.policy", session.kernel().status().policy());
     }
 
     private void drawPlan() {

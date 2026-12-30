@@ -1,7 +1,8 @@
 package mark.game;
 
 import arc.util.Disposable;
-import mark.core.contract.BuildingView;
+import mark.core.contract.Amounts;
+import mark.core.contract.BuildingIndex;
 import mark.core.contract.CoreView;
 import mark.core.contract.Observation;
 import mark.core.contract.PlayerView;
@@ -19,35 +20,34 @@ import mindustry.game.Rules;
 import mindustry.game.Rules.TeamRule;
 import mindustry.game.Team;
 import mindustry.game.Teams.TeamData;
-import mindustry.gen.Building;
 import mindustry.gen.Groups;
 import mindustry.gen.Player;
 import mindustry.gen.Unit;
 import mindustry.type.Sector;
-import mindustry.world.blocks.ConstructBlock.ConstructBuild;
-import mindustry.world.blocks.power.PowerGraph;
 import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import static mindustry.Vars.tilesize;
 
-/** Turns the live game into the agent's view of it. This is the only place that decides what the agent may know. */
+/**
+ * Turns the live game into the agent's view of it. Together with the scanners it calls, this is the only place that
+ * decides what the agent may know.
+ */
 final class ObservationBuilder implements Disposable {
     /** Share of the price that the game returns by default when a block is demolished. */
     private static final float NORMAL_REFUND = 0.5f;
 
     private final TerrainScanner terrain = new TerrainScanner();
     final BlockCatalog catalog = new BlockCatalog();
+    private final BuildingWatcher buildings = new BuildingWatcher();
 
     @Override
     public void dispose() {
         terrain.dispose();
         catalog.dispose();
+        buildings.dispose();
     }
 
     Observation build(Player player) {
@@ -64,9 +64,25 @@ final class ObservationBuilder implements Disposable {
             for (int i = 0; i < stock.length; i++) stock[i] = main.items.get(i);
             capacity = main.storageCapacity;
         }
+        // The grids are read after the buildings, whose set of powered ones they are taken from.
+        BuildingIndex standing = buildings.update(team);
         return new Observation((long) Vars.state.tick, Vars.state.isPaused(), sector(), waves(team), rules(team),
-            catalog.items(), catalog.blocks(), grid, cores, stock, capacity, buildings(team), units(team), power(team),
-            player(player));
+            catalog.items(), catalog.blocks(team), grid, cores, Amounts.of(stock), delivered(), capacity, standing,
+            units(team), buildings.grids(), player(player));
+    }
+
+    /** Every building read from scratch; only for tests of the incremental view. */
+    BuildingIndex fullScan(Team team) {
+        return buildings.fullScan(team);
+    }
+
+    /** The game's own count of what reached the cores; it keeps it for the default team only. */
+    private static Amounts delivered() {
+        int[] delivered = new int[Vars.content.items().size];
+        for (int i = 0; i < delivered.length; i++) {
+            delivered[i] = Vars.state.stats.coreItemCount.get(Vars.content.item(i));
+        }
+        return Amounts.of(delivered);
     }
 
     private static SectorView sector() {
@@ -112,56 +128,12 @@ final class ObservationBuilder implements Disposable {
             + (rules.fog ? rules.staticFog ? "on" : "partial" : "off");
     }
 
-    private static List<BuildingView> buildings(Team team) {
-        // The game lists the teams present only after its first tick, and never the derelict one.
-        Set<TeamData> teams = new LinkedHashSet<>();
-        teams.add(team.data());
-        teams.add(Team.derelict.data());
-        for (TeamData data : Vars.state.teams.present) teams.add(data);
-        List<BuildingView> views = new ArrayList<>();
-        for (TeamData data : teams) {
-            for (Building building : data.buildings) {
-                if (building.team == team || !building.inFogTo(team)) views.add(view(building, team));
-            }
-        }
-        return views;
-    }
-
-    private static BuildingView view(Building building, Team team) {
-        Relation relation = building.team == team ? Relation.OWN
-            : building.team == Team.derelict ? Relation.DERELICT : Relation.ENEMY;
-        String name = building.block.name;
-        boolean constructing = false;
-        float progress = 1;
-        if (building instanceof ConstructBuild site) {
-            constructing = true;
-            progress = site.progress;
-            if (site.current != null) name = site.current.name;
-        }
-        // Whoever cannot see the inside of a building must not learn its contents.
-        int items = relation == Relation.OWN && building.items != null ? building.items.total() : 0;
-        return new BuildingView(building.tileX(), building.tileY(), name, building.block.size, building.rotation,
-            relation, constructing, progress, building.healthf(), items);
-    }
-
     private static List<UnitView> units(Team team) {
         List<UnitView> views = new ArrayList<>();
         for (Unit unit : Groups.unit) {
             if (unit.inFogTo(team)) continue;
             views.add(new UnitView(unit.id, unit.type.name, unit.x / tilesize, unit.y / tilesize, unit.healthf(),
                 unit.team == team ? Relation.OWN : unit.team == Team.derelict ? Relation.DERELICT : Relation.ENEMY));
-        }
-        return views;
-    }
-
-    private static List<PowerGridView> power(Team team) {
-        List<PowerGridView> views = new ArrayList<>();
-        Set<PowerGraph> seen = new HashSet<>();
-        for (Building building : team.data().buildings) {
-            if (building.power == null || !seen.add(building.power.graph)) continue;
-            PowerGraph graph = building.power.graph;
-            views.add(new PowerGridView(graph.getID(), graph.getPowerProduced() * 60, graph.getPowerNeeded() * 60,
-                graph.getBatteryStored(), graph.getTotalBatteryCapacity(), graph.getSatisfaction()));
         }
         return views;
     }

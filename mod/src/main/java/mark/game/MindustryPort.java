@@ -8,6 +8,7 @@ import mark.core.action.ActionResult;
 import mark.core.action.GameAction;
 import mark.core.action.GamePort;
 import mark.core.action.RejectReason;
+import mark.core.contract.BuildingIndex;
 import mark.core.contract.Observation;
 import mark.core.planning.Placement;
 import mark.core.telemetry.Metrics;
@@ -27,6 +28,10 @@ import mindustry.world.Block;
 import mindustry.world.Build;
 import mindustry.world.Tile;
 import mindustry.world.blocks.ConstructBlock.ConstructBuild;
+import mindustry.world.blocks.distribution.ItemBridge;
+import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
+import mindustry.world.blocks.power.PowerNode;
+import mindustry.world.blocks.power.PowerNode.PowerNodeBuild;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -96,10 +101,19 @@ public final class MindustryPort implements GamePort, Disposable {
         return observations.build(player);
     }
 
+    /**
+     * The buildings read from scratch, to check that what {@link #observe()} keeps up to date agrees with the game. Far
+     * too slow for play.
+     */
+    public BuildingIndex fullScan() {
+        return observations.fullScan(player.team());
+    }
+
     @Override
     public ActionResult execute(GameAction action) {
         if (action instanceof GameAction.Research order) return research(order);
         if (action instanceof GameAction.Configure order) return configure(order);
+        if (action instanceof GameAction.Link order) return link(order);
         Unit unit = player.unit();
         if (player.dead() || unit == null) {
             // Letting go of a unit that no longer exists is already done.
@@ -167,6 +181,16 @@ public final class MindustryPort implements GamePort, Disposable {
             return rejected(RejectReason.HIDDEN_BY_FOG);
         }
         int rotation = Math.floorMod(order.rotation(), 4);
+        Point2 lead = null;
+        if (order.linked()) {
+            if (!(block instanceof ItemBridge bridge)) return rejected(RejectReason.UNSUPPORTED);
+            if (Vars.world.tile(order.linkX(), order.linkY()) == null) return rejected(RejectReason.OUT_OF_BOUNDS);
+            lead = new Point2(order.linkX() - order.x(), order.linkY() - order.y());
+            if ((lead.x == 0 && lead.y == 0)
+                || !bridge.positionsValid(order.x(), order.y(), order.linkX(), order.linkY())) {
+                return rejected(RejectReason.OUT_OF_RANGE);
+            }
+        }
         for (BuildPlan plan : unit.plans) {
             if (!plan.breaking && plan.x == order.x() && plan.y == order.y() && plan.block == block
                 && plan.rotation == rotation) return rejected(RejectReason.DUPLICATE);
@@ -178,7 +202,8 @@ public final class MindustryPort implements GamePort, Disposable {
             return rejected(RejectReason.INVALID_POSITION);
         }
         if (!controls.resume()) return rejected(RejectReason.NOT_IN_CONTROL);
-        enqueue(unit, new BuildPlan(order.x(), order.y(), rotation, block));
+        // The configuration of a player's bridge plan: where it leads, relative to itself.
+        enqueue(unit, new BuildPlan(order.x(), order.y(), rotation, block, lead));
         long[] now = {(long) Vars.state.tick, System.nanoTime()};
         boolean started = existing instanceof ConstructBuild;
         if (!started) awaitingBegin.putIfAbsent(Point2.pack(order.x(), order.y()), now);
@@ -254,6 +279,35 @@ public final class MindustryPort implements GamePort, Disposable {
         return ACCEPTED;
     }
 
+    /**
+     * Connects a bridge or power node as a player does by tapping it and then the target. Tapping can also disconnect;
+     * the agent never does that, so every case in which it would is answered here.
+     */
+    private ActionResult link(GameAction.Link order) {
+        Building from = Vars.world.build(order.x(), order.y());
+        Building to = Vars.world.build(order.targetX(), order.targetY());
+        if (from == null || to == null) return rejected(RejectReason.NOTHING_THERE);
+        if (from.inFogTo(player.team()) || to.inFogTo(player.team())) return rejected(RejectReason.HIDDEN_BY_FOG);
+        if (from.team != player.team() || to.team != player.team()) return rejected(RejectReason.NOT_OWNED);
+        if (from instanceof ItemBridgeBuild bridge && from.block instanceof ItemBridge block) {
+            if (bridge.link == to.pos()) return ACCEPTED;
+            // It leads somewhere else; the tap would take that connection away.
+            if (block.linkValid(from.tile, Vars.world.tile(bridge.link))) return rejected(RejectReason.DUPLICATE);
+            // Also refuses a target that already leads here, which the tap would turn around.
+            if (!block.linkValid(from.tile, to.tile)) return rejected(RejectReason.INVALID_POSITION);
+        } else if (from instanceof PowerNodeBuild && from.block instanceof PowerNode node) {
+            if (from.power.links.contains(to.pos())) return ACCEPTED;
+            // The game ignores a connection beyond the limit without saying so.
+            if (!node.linkValid(from, to) || from.power.links.size >= node.maxNodes) {
+                return rejected(RejectReason.INVALID_POSITION);
+            }
+        } else {
+            return rejected(RejectReason.NOT_CONFIGURABLE);
+        }
+        from.configure(to.pos());
+        return ACCEPTED;
+    }
+
     private ActionResult research(GameAction.Research order) {
         Block block = Vars.content.block(order.block());
         if (block == null) return rejected(RejectReason.UNKNOWN_CONTENT);
@@ -272,6 +326,9 @@ public final class MindustryPort implements GamePort, Disposable {
         return done ? ACCEPTED : rejected(RejectReason.UNSUPPORTED);
     }
 
+    /**
+     * The game's own placement test, which allows replacing in place; only units standing there are not held against.
+     */
     @Override
     public List<Placement> findInvalid(List<Placement> placements) {
         List<Placement> invalid = new ArrayList<>();

@@ -6,6 +6,8 @@ dependencies {
     implementation(project(":core"))
     game("Anuken:Mindustry:$mindustryVersion:Mindustry@jar")
     compileOnly("Anuken:Mindustry:$mindustryVersion:dependencies@jar")
+    // Tests run the full simulation headless, which the server jar carries.
+    testImplementation("Anuken:Mindustry:$mindustryVersion:server-release@jar")
 }
 
 tasks.processResources {
@@ -24,7 +26,7 @@ tasks.jar {
     from(rootProject.file("LICENSE")) { into("META-INF") }
 }
 
-// ./gradlew :mod:runGame [-Pplay=sector:groundZero] [-Pmode=EVALUATION] [-Pgoals=1] [-Pdata=directory]
+// ./gradlew :mod:runGame [-Pplay=sector:groundZero] [-Pmode=EVALUATION] [-Pgoals=1] [-Ppolicy=file] [-Pdata=directory]
 // Starts the pinned game with this mod in a data directory of its own, away from your saves.
 val installMod = tasks.register<Copy>("installMod") {
     from(tasks.jar)
@@ -38,7 +40,7 @@ tasks.register<JavaExec>("runGame") {
     classpath = game
     mainClass.set("mindustry.desktop.DesktopLauncher")
     systemProperty("mindustry.data.dir", data)
-    for (name in listOf("play", "mode", "goals", "timeout", "agent", "uncapped")) {
+    for (name in listOf("play", "mode", "goals", "timeout", "agent", "uncapped", "policy")) {
         providers.gradleProperty(name).orNull?.let { systemProperty("mark.$name", it) }
     }
     systemProperty("mark.output", "$data/mark/unattended")
