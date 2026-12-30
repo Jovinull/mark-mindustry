@@ -69,7 +69,8 @@ public final class IndustrialMap implements Scenario {
     @Override
     public void start(LabGame game) {
         Drawing map = drawing();
-        Vars.state.map = new Map(StringMap.of("name", name()));
+        // A map that does not say which filters it has gets the default ones when it is opened, with ores of their own.
+        Vars.state.map = new Map(StringMap.of("name", name(), "genfilters", "{}"));
         Vars.state.rules = new Rules();
         Vars.state.rules.waves = false;
         Vars.state.rules.canGameOver = false;

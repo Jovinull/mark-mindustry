@@ -119,7 +119,7 @@ public final class LabMain {
                     IndustrialMap scenario = IndustrialMap.named(args[i]);
                     game.reset(scenario.seed());
                     scenario.start(game);
-                    game.save(output.resolve(args[i] + ".msav"));
+                    game.saveMap(output.resolve(args[i] + ".msav"));
                 }
             }
             case "bench" -> bench();

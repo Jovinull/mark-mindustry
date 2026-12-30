@@ -23,6 +23,7 @@ import mindustry.core.UI;
 import mindustry.game.EventType.ServerLoadEvent;
 import mindustry.game.Rules;
 import mindustry.gen.Player;
+import mindustry.io.MapIO;
 import mindustry.io.SaveIO;
 import mindustry.logic.GlobalVars;
 import mindustry.maps.Map;
@@ -179,6 +180,11 @@ public final class LabGame {
 
     public void save(Path file) {
         SaveIO.save(new Fi(file.toFile()));
+    }
+
+    /** Writes the world as a map for the visual game, with what the map says about itself, which a saved match omits. */
+    public void saveMap(Path file) throws IOException {
+        MapIO.writeMap(new Fi(file.toFile()), Vars.state.map);
     }
 
     /** Continues a saved match, as after closing and opening the game again. */

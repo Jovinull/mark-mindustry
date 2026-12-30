@@ -1,11 +1,18 @@
 package mark.lab;
 
+import arc.files.Fi;
 import mindustry.Vars;
 import mindustry.content.Items;
+import mindustry.io.MapIO;
+import mindustry.maps.Map;
 import mindustry.type.Item;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -28,6 +35,29 @@ class IndustrialMapTest extends LabTest {
             }
             assertEquals(family == Family.DAMAGED, Vars.state.rules.defaultTeam.data().buildings.size > 1, map.name());
         }
+    }
+
+    /** What the visual game shows of an exported scenario has to be the scenario that the laboratory plays. */
+    @ParameterizedTest
+    @EnumSource
+    void anExportedMapOpensAsItIs(Family family, @TempDir Path directory) throws IOException {
+        IndustrialMap scenario = new IndustrialMap(family, 1);
+        game.reset(1);
+        scenario.start(game);
+        List<String> played = tiles();
+        Path file = directory.resolve("map.msav");
+        game.saveMap(file);
+
+        game.reset(1);
+        Map map = MapIO.createMap(new Fi(file.toFile()), true);
+        Vars.world.loadMap(map, map.rules());
+        assertEquals(played, tiles());
+    }
+
+    private static List<String> tiles() {
+        List<String> tiles = new ArrayList<>();
+        Vars.world.tiles.eachTile(tile -> tiles.add(tile.floor() + " " + tile.overlay() + " " + tile.block()));
+        return tiles;
     }
 
     /** The agent must not be helped by easier rules than those of the game. */
