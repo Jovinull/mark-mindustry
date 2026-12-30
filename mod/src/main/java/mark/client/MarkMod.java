@@ -7,6 +7,7 @@ import arc.input.KeyCode;
 import arc.util.Log;
 import mark.core.agent.KernelConfig;
 import mark.core.agent.MarkKernel;
+import mark.core.memory.Identity;
 import mark.core.memory.Memory;
 import mark.core.telemetry.JsonlTelemetry;
 import mark.game.AgentSession;
@@ -29,6 +30,8 @@ public final class MarkMod extends Mod {
     static final String SHOW_OVERLAY = "mark-overlay";
     static final String EVALUATION = "mark-evaluation";
     private static final String CATEGORY = "mark";
+    /** Name under which matches played at the screen are remembered. */
+    private static final String EXPERIMENT = "game";
 
     private ExecutorService planner;
     private KeyBind toggleKey;
@@ -104,12 +107,13 @@ public final class MarkMod extends Mod {
 
     /** Starts or resumes the agent in the current match. */
     void start() {
-        start(Core.settings.getBool(EVALUATION, false) ? RunMode.EVALUATION : RunMode.DEVELOPMENT, 0);
+        start(Core.settings.getBool(EVALUATION, false) ? RunMode.EVALUATION : RunMode.DEVELOPMENT, 0, null);
     }
 
-    void start(RunMode mode, int goals) {
+    /** @param policy a policy file to use instead of the one in the game's data folder, or null */
+    void start(RunMode mode, int goals, Path policy) {
         try {
-            if (session == null) session = createSession(mode, goals);
+            if (session == null) session = createSession(mode, goals, policy);
             session.start();
             notice = null;
             if (!session.recording() && !lossReported) {
@@ -123,7 +127,7 @@ public final class MarkMod extends Mod {
         }
     }
 
-    private AgentSession createSession(RunMode mode, int goals) {
+    private AgentSession createSession(RunMode mode, int goals, Path policy) {
         Path directory = Core.settings.getDataDirectory().child("mark").file().toPath();
         String world = Vars.state.rules.sector == null ? "map-" + Vars.state.map.name()
             : Vars.state.rules.sector.planet.name + "-" + Vars.state.rules.sector.id;
@@ -131,9 +135,15 @@ public final class MarkMod extends Mod {
         String time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
         AgentSession.Options defaults = AgentSession.Options.DEFAULT;
         KernelConfig kernel = defaults.kernel().withMaxGoals(goals);
-        return new AgentSession(new AgentSession.Options(mode, kernel, defaults.industry(), defaults.interval()),
-            Vars.player, new Memory(directory.resolve("memory").resolve(file + ".json")), planner,
-            new ResearchScreen(), input,
+        PolicyChoice choice = policy != null ? PolicyChoice.from(policy, true)
+            : PolicyChoice.from(directory.resolve("policy.json"), false);
+        if (choice.problem() != null) {
+            Log.warn("[MARK] @. Playing with @.", choice.problem(), choice.policy().id());
+            Vars.ui.showInfoToast(Core.bundle.format("mark.badpolicy", choice.policy().id(), choice.problem()), 8);
+        }
+        return new AgentSession(new AgentSession.Options(mode, kernel, defaults.interval(), choice.policy()),
+            Vars.player, new Memory(directory.resolve("memory"), new Identity(EXPERIMENT, choice.policy().id())),
+            planner, new ResearchScreen(), input,
             new JsonlTelemetry(directory.resolve("logs").resolve(time + "-" + file + ".jsonl")));
     }
 
