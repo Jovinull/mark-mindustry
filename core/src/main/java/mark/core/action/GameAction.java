@@ -1,0 +1,51 @@
+package mark.core.action;
+
+/**
+ * Everything the agent can ask the game to do. Each action maps to something a human player can do through the normal
+ * controls; the adapter validates it against the live game before executing it.
+ */
+public sealed interface GameAction {
+
+    /** Fly or walk towards a point, in tiles, and stay there. Movement continues over the following frames. */
+    record MoveTo(float x, float y) implements GameAction {
+    }
+
+    /** Cancel the current movement. */
+    record Halt() implements GameAction {
+    }
+
+    /** Queue the construction of a block. Placing a block over itself with another rotation rotates it. */
+    record Place(String block, int x, int y, int rotation) implements GameAction {
+    }
+
+    /** Queue the demolition of a building. */
+    record Remove(int x, int y) implements GameAction {
+    }
+
+    /** Change the configuration of an existing building; {@code item} is an item name, or null to clear it. */
+    record Configure(int x, int y, String item) implements GameAction {
+    }
+
+    /** Mine the ore of a tile with the player's unit. */
+    record Mine(int x, int y) implements GameAction {
+    }
+
+    record StopMining() implements GameAction {
+    }
+
+    /** Remove a queued plan. */
+    record CancelPlan(int x, int y) implements GameAction {
+    }
+
+    /** Remove every plan this agent queued. Plans queued by the human player are left alone. */
+    record CancelAllPlans() implements GameAction {
+    }
+
+    /** Spend core items to research a block in the campaign's technology tree. */
+    record Research(String block) implements GameAction {
+    }
+
+    default String kind() {
+        return getClass().getSimpleName();
+    }
+}

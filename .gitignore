@@ -1,0 +1,13 @@
+.gradle/
+build/
+bin/
+out/
+.idea/
+.vscode/
+*.iml
+*.class
+*.log
+hs_err_pid*
+# game binaries and experiment output are fetched or produced locally
+/.game/
+/runs/

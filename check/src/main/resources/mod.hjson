@@ -1,0 +1,8 @@
+name: mark-check
+displayName: "M.A.R.K. control check"
+author: "Jovinull"
+description: "Technical test. Presses the keys of M.A.R.K. and checks what happens in the game. Not for playing."
+version: "1"
+main: "mark.check.ControlCheck"
+minGameVersion: 160
+java: true

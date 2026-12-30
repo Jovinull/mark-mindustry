@@ -1,0 +1,8 @@
+name: mark
+displayName: "M.A.R.K."
+author: "Jovinull"
+description: "Mindustry Autonomous Reasoning Kernel: a local autonomous agent that plays through the normal rules of the game."
+version: "${version}"
+main: "mark.client.MarkMod"
+minGameVersion: 160
+java: true
