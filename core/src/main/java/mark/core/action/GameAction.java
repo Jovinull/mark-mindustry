@@ -47,6 +47,10 @@ public sealed interface GameAction {
     record StopMining() implements GameAction {
     }
 
+    /** Hand everything the unit carries to the core at a tile. */
+    record Deposit(int x, int y) implements GameAction {
+    }
+
     /** Remove a queued plan. */
     record CancelPlan(int x, int y) implements GameAction {
     }

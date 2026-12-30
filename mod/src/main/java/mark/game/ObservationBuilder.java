@@ -152,6 +152,7 @@ final class ObservationBuilder implements Disposable {
         return new PlayerView(true, unit.type.name, unit.x / tilesize, unit.y / tilesize, unit.canBuild(),
             unit.type.buildRange / tilesize, unit.type.mineRange / tilesize, Vars.mineTransferRange / tilesize,
             unit.canMine() ? unit.type.mineTier : -1,
-            unit.mineTile == null ? null : new TilePos(unit.mineTile.x, unit.mineTile.y), plans);
+            unit.mineTile == null ? null : new TilePos(unit.mineTile.x, unit.mineTile.y), plans,
+            new PlayerView.Cargo(unit.stack.amount > 0 ? unit.item().id : -1, unit.stack.amount, unit.type.itemCapacity));
     }
 }

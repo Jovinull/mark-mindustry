@@ -50,6 +50,23 @@ class MemoryTest {
         return new BuildingView(p.x(), p.y(), p.block(), p.size(), rotation, relation, constructing, 1, 1, 0);
     }
 
+    @Test
+    void aJunctionDoesTheJobOfTheBeltItReplaced() {
+        Blueprint line = blueprint(0, "copper");
+        Placement crossed = line.conveyors().get(1);
+        Placement junction = Placement.of(TestMap.JUNCTION, crossed.x(), crossed.y(), 0);
+        List<BuildingView> buildings = new ArrayList<>(List.of(building(line.drills().get(0), Relation.OWN, false, 0),
+            building(line.conveyors().get(0), Relation.OWN, false, 0), building(junction, Relation.OWN, true, 0)));
+        assertEquals(List.of(crossed), Memory.missing(line, all(buildings)));
+        buildings.set(2, building(junction, Relation.OWN, false, 0));
+        assertEquals(List.of(), Memory.missing(line, all(buildings)));
+    }
+
+    private Observation all(List<BuildingView> buildings) {
+        return map.observation(0, TestMap.stock(), TestMap.stock(), buildings, TestMap.player(5, 1), map.terrain(),
+            TestMap.BLOCKS, List.of());
+    }
+
     /** Installs these lines, the first yielding 0.25/s and each of the others 0.25/s more than the one before. */
     private Memory remember(Memory memory, Blueprint... lines) {
         memory.enter(world(0));

@@ -33,6 +33,8 @@ final class FakeContext implements TaskContext {
     float x = 3;
     float y = 1;
     TilePos mining;
+    float transferRange = 27;
+    PlayerView.Cargo cargo = PlayerView.Cargo.NONE;
 
     final Blueprint blueprint = Blueprint.mine("copper",
         List.of(belt(1), belt(2), belt(3), belt(4), belt(5), belt(6)),
@@ -69,7 +71,7 @@ final class FakeContext implements TaskContext {
     @Override
     public Observation obs() {
         return map.observation(tick, stock, TestMap.stock(delivered), buildings,
-            new PlayerView(true, "alpha", x, y, true, 27, 8, 27, 1, mining, plans), map.terrain(), TestMap.BLOCKS,
+            new PlayerView(true, "alpha", x, y, true, 27, 8, transferRange, 1, mining, plans, cargo), map.terrain(), TestMap.BLOCKS,
             List.of());
     }
 

@@ -69,7 +69,10 @@ public final class LabMain {
         if (args.length == 0) throw new IllegalArgumentException("which command?");
         switch (args[0]) {
             case "worker" -> Worker.run();
-            case "train" -> Trainer.run(Path.of(args[1]), List.of(args).subList(2, args.length), commit());
+            case "train" -> {
+                LabGame.launch(Files.createTempDirectory("mark-lab"));
+                Trainer.run(Path.of(args[1]), List.of(args).subList(2, args.length), commit());
+            }
             case "manifest" -> {
                 LabGame.launch(Files.createTempDirectory("mark-lab"));
                 Manifest.create(Partition.valueOf(args[2].toUpperCase(Locale.ROOT)), Long.parseLong(args[3]),

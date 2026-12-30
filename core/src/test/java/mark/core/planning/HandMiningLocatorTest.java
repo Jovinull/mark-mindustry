@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,9 +41,13 @@ class HandMiningLocatorTest {
     }
 
     @Test
-    void oreBeyondTheCombinedSafeRangesIsIgnored() {
+    void oreBeyondTheCombinedSafeRangesHasToBeCarried() {
+        assertFalse(find(player(true, 4, 4, 1), TestMap.COPPER).remote());
         // Safe reach is 1.5 + 1.8 = 3.3, short of the ore at distance 4.
-        assertNull(find(player(true, 2, 2, 1), TestMap.COPPER));
+        HandMiningLocator.Spot spot = find(player(true, 2, 2, 1), TestMap.COPPER);
+        assertTrue(spot.remote());
+        assertEquals(new TilePos(5, 1), spot.tile());
+        assertTrue(Math.hypot(spot.hoverX() - 5, spot.hoverY() - 1) <= 2 * 0.75 + 1e-4);
     }
 
     @Test

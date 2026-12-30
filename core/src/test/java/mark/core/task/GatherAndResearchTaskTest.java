@@ -4,6 +4,7 @@ import mark.core.TestMap;
 import mark.core.action.ActionResult;
 import mark.core.action.GameAction;
 import mark.core.action.RejectReason;
+import mark.core.contract.PlayerView;
 import mark.core.contract.TilePos;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +36,35 @@ class GatherAndResearchTaskTest {
         context.stock = TestMap.stock(50);
         assertEquals(Outcome.Kind.DONE, at(2).kind());
         assertEquals(new GameAction.StopMining(), context.actions.get(1));
+    }
+
+    @Test
+    void carriesHomeWhatLiesTooFarFromTheCore() {
+        context.transferRange = 2;
+        at(0);
+        assertEquals(List.of(new GameAction.Mine(0, 2)), context.actions);
+        context.mining = new TilePos(0, 2);
+        context.cargo = new PlayerView.Cargo(TestMap.COPPER, 12, 30);
+        at(1);
+        assertEquals(1, context.actions.size(), "a half empty unit keeps mining");
+        context.cargo = new PlayerView.Cargo(TestMap.COPPER, 30, 30);
+        context.moves.clear();
+        at(2);
+        assertEquals(new GameAction.StopMining(), context.actions.get(1));
+        assertEquals(1, context.moves.size());
+        context.mining = null;
+        context.x = 7;
+        at(3);
+        assertEquals(new GameAction.Deposit(8, 1), context.actions.get(2));
+    }
+
+    @Test
+    void ridsItselfOfOtherItemsBeforeMining() {
+        context.cargo = new PlayerView.Cargo(TestMap.LEAD, 7, 30);
+        at(0);
+        assertEquals(List.of(new GameAction.Deposit(8, 1)), context.actions);
+        context.answer = ActionResult.rejected(RejectReason.DESTINATION_FULL);
+        assertEquals("hands_full", at(1).reason());
     }
 
     @Test

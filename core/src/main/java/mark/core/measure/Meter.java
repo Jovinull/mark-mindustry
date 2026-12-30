@@ -1,5 +1,6 @@
 package mark.core.measure;
 
+import mark.core.contract.BlockSpec;
 import mark.core.contract.BuildingView;
 import mark.core.contract.Observation;
 import mark.core.contract.Relation;
@@ -66,7 +67,13 @@ public final class Meter {
             case POWER -> List.of();
         };
         if (belt.isEmpty()) return production(blueprint, obs) > 0;
-        BuildingView last = own(belt.get(belt.size() - 1), obs);
-        return last != null && last.items() > 0;
+        // The game does not tell what a junction holds, so the block before it has to do.
+        for (int i = belt.size() - 1; i >= 0; i--) {
+            BlockSpec spec = obs.block(belt.get(i).block());
+            if (spec != null && spec.kind() == BlockSpec.Kind.JUNCTION) continue;
+            BuildingView last = own(belt.get(i), obs);
+            return last != null && last.items() > 0;
+        }
+        return false;
     }
 }

@@ -1,6 +1,7 @@
 package mark.core.memory;
 
 import mark.core.contract.Amounts;
+import mark.core.contract.BlockSpec;
 import mark.core.contract.BuildingView;
 import mark.core.contract.CoreView;
 import mark.core.contract.Observation;
@@ -282,12 +283,22 @@ public final class Memory {
             List.copyOf(abandoned), installations(), Set.copyOf(cooldowns.keySet()), Map.copyOf(failures));
     }
 
-    /** Whether a finished building of the agent's team matches the placement exactly. */
+    /**
+     * Whether a finished building of the agent's team does the job of the placement. Another line may have put a junction in
+     * the place of a conveyor; it passes the items straight on, which is the only place where lines may cross.
+     */
     public static boolean complete(Placement placement, Observation obs) {
         BuildingView building = obs.buildingAt(placement.x(), placement.y());
-        return building != null && building.relation() == Relation.OWN && !building.constructing()
-            && building.block().equals(placement.block())
-            && (!placement.rotates() || building.rotation() == placement.rotation());
+        if (building == null || building.relation() != Relation.OWN || building.constructing()) return false;
+        if (building.block().equals(placement.block())) {
+            return !placement.rotates() || building.rotation() == placement.rotation();
+        }
+        return kind(placement.block(), obs) == BlockSpec.Kind.CONVEYOR && kind(building.block(), obs) == BlockSpec.Kind.JUNCTION;
+    }
+
+    private static BlockSpec.Kind kind(String block, Observation obs) {
+        BlockSpec spec = obs.block(block);
+        return spec == null ? BlockSpec.Kind.OTHER : spec.kind();
     }
 
     /** Whether the block stands there, finished or not and in any rotation. */

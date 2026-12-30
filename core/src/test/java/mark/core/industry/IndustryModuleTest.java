@@ -39,8 +39,8 @@ class IndustryModuleTest {
         "..............");
     private static final List<BlockSpec> UNLOCKED = List.of(TestMap.CONVEYOR, TestMap.BIG_DRILL);
     private static final PlayerView MINER = TestMap.player(12, 2);
-    /** Items mined by hand are delivered only within one tile of the core, so there is no ore in reach. */
-    private static final PlayerView BUILDER = new PlayerView(true, "alpha", 12, 2, true, 27, 1, 1, 1, null, List.of());
+    /** Builds, but cannot mine: its stock is all it has. */
+    private static final PlayerView BUILDER = new PlayerView(true, "alpha", 12, 2, true, 27, 1, 1, -1, null, List.of());
 
     private final IndustryModule industry = new IndustryModule(IndustryModule.Config.DEFAULT);
     private final Memory memory = new Memory(null);

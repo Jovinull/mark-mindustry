@@ -20,6 +20,7 @@ import mindustry.game.EventType.BlockBuildBeginEvent;
 import mindustry.game.EventType.BlockBuildEndEvent;
 import mindustry.game.Team;
 import mindustry.gen.Building;
+import mindustry.gen.Call;
 import mindustry.gen.Player;
 import mindustry.gen.Unit;
 import mindustry.type.Item;
@@ -32,6 +33,7 @@ import mindustry.world.blocks.distribution.ItemBridge;
 import mindustry.world.blocks.distribution.ItemBridge.ItemBridgeBuild;
 import mindustry.world.blocks.power.PowerNode;
 import mindustry.world.blocks.power.PowerNode.PowerNodeBuild;
+import mindustry.world.blocks.storage.CoreBlock.CoreBuild;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -129,6 +131,7 @@ public final class MindustryPort implements GamePort, Disposable {
         if (action instanceof GameAction.Place order) return place(unit, order);
         if (action instanceof GameAction.Remove order) return remove(unit, order);
         if (action instanceof GameAction.Mine order) return mine(unit, order);
+        if (action instanceof GameAction.Deposit order) return deposit(unit, order);
         if (action instanceof GameAction.CancelPlan order) return cancel(unit, order);
         if (action instanceof GameAction.Halt) {
             motor.halt();
@@ -262,6 +265,17 @@ public final class MindustryPort implements GamePort, Disposable {
         if (!unit.acceptsItem(unit.getMineResult(tile))) return rejected(RejectReason.CARRYING_SOMETHING_ELSE);
         unit.mineTile = tile;
         ownMineTile = tile;
+        return ACCEPTED;
+    }
+
+    /** What a player does by dragging the items of the unit onto the core. */
+    private ActionResult deposit(Unit unit, GameAction.Deposit order) {
+        Building core = Vars.world.build(order.x(), order.y());
+        if (!(core instanceof CoreBuild) || unit.stack.amount <= 0) return rejected(RejectReason.NOTHING_THERE);
+        if (core.team != player.team()) return rejected(RejectReason.NOT_OWNED);
+        if (!player.within(core, Vars.itemTransferRange)) return rejected(RejectReason.OUT_OF_RANGE);
+        if (core.acceptStack(unit.item(), unit.stack.amount, unit) <= 0) return rejected(RejectReason.DESTINATION_FULL);
+        Call.transferInventory(player, core);
         return ACCEPTED;
     }
 

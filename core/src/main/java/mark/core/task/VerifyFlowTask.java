@@ -1,10 +1,13 @@
 package mark.core.task;
 
+import mark.core.contract.BuildingView;
 import mark.core.contract.Observation;
+import mark.core.contract.Relation;
 import mark.core.measure.Meter;
 import mark.core.memory.Memory;
 import mark.core.planning.Blueprint;
 import mark.core.planning.Blueprint.Purpose;
+import mark.core.planning.Placement;
 
 import java.util.Locale;
 
@@ -18,6 +21,7 @@ import java.util.Locale;
 public final class VerifyFlowTask implements Task {
     private static final long SETTLE_TICKS = 60 * 5;
     private static final long MEASURE_TICKS = 60 * 20;
+    private static final long CROSSING_TICKS = 60 * 60;
     private static final int MIN_ITEMS = 5;
     /** Smallest acceptable fraction of the expected rate. */
     private static final double TOLERANCE = 0.5;
@@ -27,6 +31,7 @@ public final class VerifyFlowTask implements Task {
     private final Blueprint blueprint;
     private Phase phase = Phase.ARRIVAL;
     private long since = -1;
+    private long brokenSince = -1;
     private int reference;
     private double produced;
     private long sampled;
@@ -50,6 +55,7 @@ public final class VerifyFlowTask implements Task {
     @Override
     public void interrupted() {
         since = -1;
+        brokenSince = -1;
         phase = Phase.ARRIVAL;
     }
 
@@ -57,7 +63,16 @@ public final class VerifyFlowTask implements Task {
     public Outcome step(TaskContext context) {
         Observation obs = context.obs();
         var broken = Memory.missing(blueprint, obs);
-        if (!broken.isEmpty()) return Outcome.failed("line_broken", broken);
+        if (!broken.isEmpty()) {
+            if (brokenSince < 0) brokenSince = obs.tick;
+            // A new belt that crosses this one replaces a piece of it; that is over soon.
+            boolean passing = broken.stream().allMatch(piece -> replaced(piece, obs));
+            if (!passing || obs.tick - brokenSince > CROSSING_TICKS) return Outcome.failed("line_broken", broken);
+            since = -1;
+            description = "wait for the crossing of the " + blueprint.title();
+            return Outcome.RUNNING;
+        }
+        brokenSince = -1;
         if (since < 0) enter(Phase.ARRIVAL, obs);
 
         long elapsed = obs.tick - since;
@@ -84,6 +99,12 @@ public final class VerifyFlowTask implements Task {
             }
         }
         return Outcome.RUNNING;
+    }
+
+    /** Whether something of the team stands or is being built where the piece belongs. */
+    private static boolean replaced(Placement piece, Observation obs) {
+        BuildingView building = obs.buildingAt(piece.x(), piece.y());
+        return piece.size() == 1 && building != null && building.relation() == Relation.OWN;
     }
 
     private Outcome verdict(double rate) {
