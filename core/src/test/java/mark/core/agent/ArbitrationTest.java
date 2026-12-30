@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** How the kernel chooses between projects, and what becomes of the one that has to wait. */
@@ -67,6 +68,7 @@ class ArbitrationTest {
         private final Map<String, Double> offers = new LinkedHashMap<>();
         private final Map<String, List<Task>> plans = new LinkedHashMap<>();
         private final List<String> calls = new ArrayList<>();
+        private GoalPlan.Effect effect = GoalPlan.Effect.COMPLETE;
 
         private void offer(String subject, double score, Task... tasks) {
             offers.put(subject, score);
@@ -87,7 +89,7 @@ class ArbitrationTest {
         @Override
         public GoalPlan plan(Goal goal, Observation obs, Situation situation) {
             calls.add("plan " + goal.subject());
-            return new GoalPlan(GoalPlan.Effect.COMPLETE, plans.get(goal.subject()), null, null, List.of(), 0, null,
+            return new GoalPlan(effect, plans.get(goal.subject()), null, null, List.of(), 0, null,
                 Map.of());
         }
 
@@ -230,6 +232,22 @@ class ArbitrationTest {
         assertEquals(1, kernel.status().failed());
         assertTrue(memory.coolingDown("script/mine/first", world.tick));
         assertTrue(kernel.status().watching().isEmpty());
+    }
+
+    @Test
+    void aSecondChangeOfTheSameThingEndsTheVerificationOfTheFirst() {
+        script.effect = GoalPlan.Effect.CHANGE;
+        Job watched = new Job("watched", true);
+        script.offer("first", 2, watched);
+        start(0, 300);
+        script.offers.clear();
+        script.offer("second", 1, new Job("second", false));
+        ticks(5);
+        assertEquals("second", kernel.status().goal().subject());
+        assertEquals(List.of(), kernel.status().watching());
+        watched.end = Outcome.failed("line_broken", List.of());
+        ticks(3);
+        assertFalse(script.calls.contains("fail first"), "it would undo what is being built now");
     }
 
     @Test

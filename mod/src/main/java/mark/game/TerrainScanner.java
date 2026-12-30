@@ -9,6 +9,7 @@ import mindustry.Vars;
 import mindustry.content.Blocks;
 import mindustry.game.EventType.TileChangeEvent;
 import mindustry.game.EventType.TileFloorChangeEvent;
+import mindustry.game.EventType.TileOverlayChangeEvent;
 import mindustry.game.EventType.WorldLoadEvent;
 import mindustry.game.Team;
 import mindustry.type.Item;
@@ -27,11 +28,13 @@ final class TerrainScanner implements Disposable {
 
     private final Cons<TileChangeEvent> onTile = e -> changed(e.tile);
     private final Cons<TileFloorChangeEvent> onFloor = e -> changed(e.tile);
+    private final Cons<TileOverlayChangeEvent> onOverlay = e -> changed(e.tile);
     private final Cons<WorldLoadEvent> onWorld = e -> stale = true;
 
     TerrainScanner() {
         Events.on(TileChangeEvent.class, onTile);
         Events.on(TileFloorChangeEvent.class, onFloor);
+        Events.on(TileOverlayChangeEvent.class, onOverlay);
         Events.on(WorldLoadEvent.class, onWorld);
     }
 
@@ -39,6 +42,7 @@ final class TerrainScanner implements Disposable {
     public void dispose() {
         Events.remove(TileChangeEvent.class, onTile);
         Events.remove(TileFloorChangeEvent.class, onFloor);
+        Events.remove(TileOverlayChangeEvent.class, onOverlay);
         Events.remove(WorldLoadEvent.class, onWorld);
     }
 

@@ -198,7 +198,9 @@ class IndustryModuleTest {
     @Test
     void ruinsThatServeNobodyMayBeTakenOver() {
         List<Placement> ruins = List.of(Placement.of(TestMap.CONVEYOR, 5, 2, 0), Placement.of(TestMap.CONVEYOR, 6, 2, 0));
-        GoalPlan plan = plan(observe(1000, BUILDER, UNLOCKED, ruins), Type.MINE);
+        Observation obs = observe(1000, BUILDER, UNLOCKED, ruins);
+        memory.enter(obs);
+        GoalPlan plan = plan(obs, Type.MINE);
         assertNull(plan.failure());
         assertTrue(plan.blueprint().placements().containsAll(ruins), plan.blueprint().placements()::toString);
         assertEquals(designed().cost().get(COPPER) - 2, plan.blueprint().cost().get(COPPER));

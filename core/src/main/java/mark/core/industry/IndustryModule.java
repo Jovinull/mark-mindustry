@@ -61,6 +61,8 @@ public final class IndustryModule implements AgentModule {
     private static final String REMAINS = "remains";
 
     private static final long AVOID_TICKS = 60 * 120;
+    /** Failed repairs after which an installation is given up. */
+    private static final int REPAIR_CHANCES = 3;
     private static final int AVOID_RADIUS = 2;
     private static final int GATHER_BATCH = 40;
     private static final long WAIT_TICKS = 60 * 5;
@@ -526,7 +528,8 @@ public final class IndustryModule implements AgentModule {
             if (!problems.isEmpty()) return infeasible("unsound_blueprint: " + problems.get(0));
             Amounts price = Memory.price(Memory.missing(blueprint, obs), obs);
             if (!technology.ceiling().covers(price)) return infeasible("too_expensive");
-            List<Placement> standing = situation.memory().abandoned().stream().filter(old -> blueprint.placements().stream()
+            // Remains nearby would push what they hold, or still mine, into the new belts.
+            List<Placement> standing = survey.reusable.stream().filter(old -> blueprint.placements().stream()
                 .anyMatch(piece -> piece.overlaps(old) || adjacent(piece, old))).toList();
             describe(blueprint, price);
             details.put("reusable", survey.reusable.size());
@@ -554,7 +557,10 @@ public final class IndustryModule implements AgentModule {
 
         /** Builds what is missing of something that was begun or got damaged. */
         private GoalPlan complete(Installation one) {
-            Amounts price = Memory.price(Memory.missing(one.blueprint(), obs), obs);
+            List<Placement> missing = Memory.missing(one.blueprint(), obs);
+            if (one.state() != State.DRAFT && missing.stream().flatMap(piece -> piece.tiles(survey.terrain.width).stream())
+                .anyMatch(situation.memory().blockedTiles()::contains)) return infeasible("site_taken");
+            Amounts price = Memory.price(missing, obs);
             describe(one.blueprint(), price);
             details.put("installation", one.id());
             return assemble(Effect.COMPLETE, one.blueprint(), null, price, List.of(), one.id());
@@ -639,7 +645,15 @@ public final class IndustryModule implements AgentModule {
     @Override
     public void onRefused(Goal goal, GoalPlan plan, List<Placement> refused, Observation obs, Memory memory) {
         // An old design that no longer fits is given up, so that its parts serve a new one.
-        if (plan.effect() == Effect.COMPLETE) memory.abandon(plan.installation(), obs);
+        if (plan.effect() == Effect.COMPLETE && hopeless(goal, plan.installation(), memory)) {
+            memory.abandon(plan.installation(), obs);
+        }
+    }
+
+    /** Whether a design that cannot be completed is given up. One that has worked gets several chances. */
+    private static boolean hopeless(Goal goal, int installation, Memory memory) {
+        Installation one = memory.installation(installation);
+        return one == null || one.state() == State.DRAFT || memory.failures(goal.key()) + 1 >= REPAIR_CHANCES;
     }
 
     @Override
@@ -679,7 +693,15 @@ public final class IndustryModule implements AgentModule {
         boolean deliversNothing = outcome.reason().equals("nothing_arrived") || outcome.reason().equals("low_rate");
         // Something was destroyed before it could be proven: a repair is all it needs.
         if (outcome.reason().equals("line_broken")) return;
-        if (plan.effect() == Effect.COMPLETE && !deliversNothing && outcome.culprits().isEmpty()) return;
+        if (plan.effect() == Effect.COMPLETE && !deliversNothing) {
+            if (outcome.culprits().isEmpty()) return;
+            if (!hopeless(project.goal(), project.installation(), memory)) {
+                for (Placement placement : outcome.culprits()) {
+                    memory.blockTiles(placement.tiles(obs.terrain.width), obs.tick + AVOID_TICKS);
+                }
+                return;
+            }
+        }
         memory.abandon(project.installation(), obs);
         if (deliversNothing) {
             for (Placement drill : outcome.culprits()) {

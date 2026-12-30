@@ -97,8 +97,7 @@ final class Survey {
     }
 
     /**
-     * Drills and belts of the team, not built by the agent, that bring nothing anywhere: typically what an attack left
-     * of an older base. Belts are alive when some machine feeds them and they lead to a building that is not a belt.
+     * Drills and belts that belong to no installation, bring nothing anywhere and may be claimed. Belts are alive when some machine feeds them and they lead to a building that is not a belt.
      */
     private List<Placement> ruins() {
         Set<Long> known = new HashSet<>();
@@ -108,12 +107,14 @@ final class Survey {
         for (Placement piece : memory.abandoned()) known.add(key(piece.x(), piece.y()));
         List<BuildingView> belts = new ArrayList<>();
         List<BuildingView> drills = new ArrayList<>();
+        Set<Long> untouchable = new HashSet<>();
         List<BuildingView> sources = new ArrayList<>();
         for (BuildingView building : obs.buildings) {
             if (building.relation() != Relation.OWN || building.constructing()
                 || known.contains(key(building.x(), building.y()))) continue;
             BlockSpec spec = obs.block(building.block());
             BlockSpec.Kind kind = spec == null ? BlockSpec.Kind.OTHER : spec.kind();
+            if (!memory.claims().covers(building)) untouchable.add(key(building.x(), building.y()));
             if (kind == BlockSpec.Kind.CONVEYOR) belts.add(building);
             else if (kind != BlockSpec.Kind.NODE && obs.cores.stream()
                 .noneMatch(core -> core.covers(building.x(), building.y()))) sources.add(building);
@@ -136,10 +137,10 @@ final class Survey {
         }
         List<Placement> ruins = new ArrayList<>();
         for (BuildingView belt : belts) {
-            if (!alive.contains(key(belt.x(), belt.y()))) ruins.add(placement(belt, true).withoutLink());
+            if (!alive.contains(key(belt.x(), belt.y())) && !untouchable.contains(key(belt.x(), belt.y()))) ruins.add(placement(belt, true).withoutLink());
         }
         for (BuildingView drill : drills) {
-            if (!working.contains(drill)) {
+            if (!working.contains(drill) && !untouchable.contains(key(drill.x(), drill.y()))) {
                 ruins.add(new Placement(drill.block(), drill.size(), drill.x(), drill.y(), 0, false));
             }
         }

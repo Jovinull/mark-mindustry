@@ -37,6 +37,8 @@ import java.util.Arrays;
 final class UnattendedRun {
     private static final int WARM_UP_FRAMES = 240;
     private static final int EPILOGUE_FRAMES = 180;
+    /** Least time between two pictures; taking one stops the game for a moment. */
+    private static final long PICTURE_NANOS = 15_000_000_000L;
 
     private final MarkMod mark;
     private final RunMode mode = RunMode.valueOf(System.getProperty("mark.mode", "DEVELOPMENT"));
@@ -54,6 +56,7 @@ final class UnattendedRun {
     private int shots;
     private long begin;
     private long lastFrame;
+    private long lastPicture;
     private String lastActivity = "";
     private String lastTask = "";
 
@@ -119,13 +122,15 @@ final class UnattendedRun {
         }
     }
 
-    /** One picture per task, taken a moment after it begins. */
+    /** A picture when a new task begins, a moment later, but not too often. */
     private void followActivity(AgentSession session) {
         String activity = session.kernel().status().activity();
         if (activity == null || activity.equals(lastActivity)) return;
         lastActivity = activity;
         String task = activity.replaceAll("\\(.*", "").trim();
         if (task.equals(lastTask)) return;
+        if (System.nanoTime() - lastPicture < PICTURE_NANOS) return;
+        lastPicture = System.nanoTime();
         lastTask = task;
         arc.util.Time.runTask(90, () -> shoot(task));
     }

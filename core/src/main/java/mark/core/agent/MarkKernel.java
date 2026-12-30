@@ -339,6 +339,11 @@ public final class MarkKernel {
             else submitPlanning();
             return;
         }
+        // The verification of an older change would judge, and if it failed undo, the newer one.
+        if (candidate.effect() == Effect.CHANGE) {
+            int changed = candidate.installation();
+            watches.removeIf(watch -> watch.project.installation() == changed);
+        }
         project = new Project(goal, candidate, module.onStart(goal, candidate, memory));
         tasks.addAll(candidate.tasks());
         reviewed = obs.tick;

@@ -70,7 +70,7 @@ public final class Commander {
             if (effect > 1e-6) terms.add(new Term(Features.NAMES.get(i), effect));
         }
         terms.sort(Comparator.comparingDouble(Term::effect).reversed());
-        if (terms.isEmpty()) return "only option";
+        if (terms.isEmpty()) return ranking.size() == 1 ? "only option" : "as good as the next one";
         StringBuilder text = new StringBuilder();
         for (Term term : terms.subList(0, Math.min(EXPLAINED, terms.size()))) {
             if (!text.isEmpty()) text.append(", ");

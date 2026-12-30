@@ -6,6 +6,7 @@ import mark.core.contract.BuildingView;
 import mark.core.contract.CoreView;
 import mark.core.contract.Observation;
 import mark.core.contract.Relation;
+import mark.core.contract.Terrain;
 import mark.core.memory.Installation.State;
 import mark.core.planning.Blueprint;
 import mark.core.planning.Blueprint.Purpose;
@@ -58,10 +59,12 @@ public final class Memory {
     private final Map<AvoidZone, Long> avoidZones = new LinkedHashMap<>();
     private final Map<String, Long> cooldowns = new TreeMap<>();
     private final Map<String, Integer> failures = new TreeMap<>();
+    private Claims claims = Claims.NONE;
 
     /** Immutable copy of what planners need, safe to read from any thread. */
     public record Snapshot(List<Integer> blockedTiles, List<AvoidZone> avoid, List<Placement> abandoned,
-                           List<Installation> installations, Set<String> coolingDown, Map<String, Integer> failures) {
+                           List<Installation> installations, Set<String> coolingDown, Map<String, Integer> failures,
+                           Claims claims) {
         /** Total measured delivery of an item to the cores. */
         public double rate(String item) {
             return Memory.rate(installations, item);
@@ -102,6 +105,7 @@ public final class Memory {
         cooldowns.clear();
         failures.clear();
         nextId = 1;
+        claims = Claims.of(obs);
         now = obs.tick;
         try {
             Path file = file();
@@ -167,13 +171,14 @@ public final class Memory {
         installations.put(id, new Installation(id, goal, blueprint, State.DRAFT, 0, parent, identity.policy()));
         cleared.forEach(abandoned::remove);
         blueprint.placements().forEach(abandoned::remove);
-        for (Placement piece : blueprint.placements()) crossed(id, piece);
+        claims = claims.with(blueprint.placements());
         save();
         return id;
     }
 
-    /** A new belt may cross an old one: the junction then belongs to both. */
+    /** A new belt may cross an old one: the junction, once it stands, belongs to both. */
     private void crossed(int by, Placement piece) {
+        if (piece.rotates()) return;
         installations.replaceAll((id, other) -> {
             if (id == by || other.blueprint().conveyors().stream().noneMatch(old -> old.x() == piece.x()
                 && old.y() == piece.y())) return other;
@@ -184,7 +189,9 @@ public final class Memory {
 
     /** Every block stands. Whether it works is another matter. */
     public void built(int id) {
-        installations.computeIfPresent(id, (key, one) -> one.state() == State.DRAFT ? one.with(State.UNPROVEN, 0) : one);
+        Installation built = installations.computeIfPresent(id,
+            (key, one) -> one.state() == State.DRAFT ? one.with(State.UNPROVEN, 0) : one);
+        if (built != null) built.blueprint().placements().forEach(piece -> crossed(id, piece));
         save();
     }
 
@@ -198,6 +205,7 @@ public final class Memory {
     public void amend(int id, Blueprint next) {
         installations.computeIfPresent(id, (key, one) -> one.with(next));
         for (Placement piece : next.placements()) abandoned.remove(piece);
+        claims = claims.with(next.placements());
         save();
     }
 
@@ -226,13 +234,19 @@ public final class Memory {
             wanted.cost(), before.expectedRate(), before.powerUse(), before.powerMade()));
     }
 
-    /** Gives it up, together with whatever serves it. What stands may be reused by another plan. */
+    /**
+     * Gives it up, together with whatever serves it. What the agent built of it may be reused by another plan or
+     * demolished; what it had taken over is again what it was before.
+     */
     public void abandon(int id, Observation obs) {
         Installation one = installations.remove(id);
         if (one == null) return;
         for (Placement piece : one.blueprint().placements()) {
+            if (!stands(piece, obs)) continue;
+            // A junction that already stands keeps carrying the belt it crosses.
+            crossed(id, piece);
             boolean shared = installations.values().stream().anyMatch(other -> other.blueprint().placements().contains(piece));
-            if (!shared && stands(piece, obs)) abandoned.add(piece);
+            if (!shared && !claims.found(piece)) abandoned.add(piece);
         }
         now = obs.tick;
         save();
@@ -261,6 +275,11 @@ public final class Memory {
         coolDown(goal, tick + (SHORTEST_COOLDOWN << Math.min(times - 1, MAX_DOUBLINGS)));
     }
 
+    /** How often the goal failed since it last succeeded. */
+    public int failures(String goal) {
+        return failures.getOrDefault(goal, 0);
+    }
+
     public void succeeded(String goal) {
         failures.remove(goal);
     }
@@ -280,7 +299,7 @@ public final class Memory {
         abandoned.removeIf(placement -> !stands(placement, obs));
         now = obs.tick;
         return new Snapshot(List.copyOf(blockedTiles.keySet()), List.copyOf(avoidZones.keySet()),
-            List.copyOf(abandoned), installations(), Set.copyOf(cooldowns.keySet()), Map.copyOf(failures));
+            List.copyOf(abandoned), installations(), Set.copyOf(cooldowns.keySet()), Map.copyOf(failures), claims);
     }
 
     /**
@@ -293,7 +312,20 @@ public final class Memory {
         if (building.block().equals(placement.block())) {
             return !placement.rotates() || building.rotation() == placement.rotation();
         }
-        return kind(placement.block(), obs) == BlockSpec.Kind.CONVEYOR && kind(building.block(), obs) == BlockSpec.Kind.JUNCTION;
+        return kind(placement.block(), obs) == BlockSpec.Kind.CONVEYOR && kind(building.block(), obs) == BlockSpec.Kind.JUNCTION
+            && fedFromBehind(placement, obs);
+    }
+
+    /** A junction passes items straight on, so it cannot stand for the first piece of a belt or for a bend. */
+    private static boolean fedFromBehind(Placement belt, Observation obs) {
+        BuildingView behind = obs.buildingAt(belt.x() - Terrain.DX[belt.rotation() & 3],
+            belt.y() - Terrain.DY[belt.rotation() & 3]);
+        if (behind == null || behind.relation() != Relation.OWN) return false;
+        return switch (kind(behind.block(), obs)) {
+            case CONVEYOR -> behind.rotation() == belt.rotation();
+            case JUNCTION, BRIDGE -> true;
+            default -> false;
+        };
     }
 
     private static BlockSpec.Kind kind(String block, Observation obs) {

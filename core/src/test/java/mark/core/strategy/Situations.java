@@ -7,6 +7,7 @@ import mark.core.contract.RulesView;
 import mark.core.contract.SectorView;
 import mark.core.contract.WaveView;
 import mark.core.measure.Ledger;
+import mark.core.memory.Claims;
 import mark.core.memory.Memory;
 
 import java.util.Collections;
@@ -29,7 +30,7 @@ final class Situations {
 
     static Situation situation(double income, Map<String, Integer> failures, String current) {
         List<Double> flow = Collections.nCopies(TestMap.ITEMS.size(), income);
-        return new Situation(new Memory.Snapshot(List.of(), List.of(), List.of(), List.of(), Set.of(), failures),
+        return new Situation(new Memory.Snapshot(List.of(), List.of(), List.of(), List.of(), Set.of(), failures, Claims.NONE),
             new Ledger.Reading(Map.of(), flow, flow, true), current);
     }
 }
