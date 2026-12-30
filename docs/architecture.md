@@ -85,7 +85,8 @@ evaluation share nothing. A damaged file is reported and ignored.
 - A movement key pauses the agent at once. When the human holds construction back with the game's own key, the agent
   pauses.
 - An evaluation ends when the rules, the difficulty or the fog change, or when its log can no longer be written.
-- The agent dismantles only what it built, or ruins that belong to nobody.
+- The agent dismantles only what it built, or belts and drills that already led nowhere when it came. What the player
+  lays during the match is left alone, even when it is unfinished.
 - Every choice, order, refusal, failure and plan goes to an event log, one JSON object per line.
 
 ## Where the next modules fit
