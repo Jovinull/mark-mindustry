@@ -1,5 +1,7 @@
 package mark.core.contract;
 
+import java.util.Arrays;
+
 /**
  * Immutable tile grid as known by the agent's team. Tiles that the fog of war hides carry no information at all:
  * neither {@link #KNOWN} nor ore.
@@ -102,6 +104,19 @@ public final class Terrain {
             deposits = all;
         }
         return all[item];
+    }
+
+    /**
+     * The terrain after something may have changed. What stayed the same is shared, and when nothing changed this very
+     * object is returned, so that whatever was derived from it can be recognised as still valid. Takes ownership of the
+     * arrays.
+     */
+    public Terrain changedTo(byte[] nextFlags, byte[] nextOre) {
+        boolean sameOre = Arrays.equals(ore, nextOre);
+        if (sameOre && Arrays.equals(flags, nextFlags)) return this;
+        Terrain next = new Terrain(width, height, version + 1, nextFlags, sameOre ? ore : nextOre);
+        if (sameOre) next.deposits = deposits;
+        return next;
     }
 
     private Terrain with(byte[] changed) {

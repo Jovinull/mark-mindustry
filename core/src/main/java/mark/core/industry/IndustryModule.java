@@ -84,9 +84,17 @@ public final class IndustryModule implements AgentModule {
     private final Config config;
     private final MiningPlanner mining = new MiningPlanner();
     private final FactoryPlanner factories = new FactoryPlanner();
+    /** The latest one; both the deliberation and the planning may use and replace it. */
+    private volatile Ground ground;
 
     public IndustryModule(Config config) {
         this.config = config;
+    }
+
+    private Survey survey(Observation obs, Situation situation) {
+        Survey survey = new Survey(obs, situation.memory(), ground);
+        ground = survey.ground();
+        return survey;
     }
 
     @Override
@@ -107,15 +115,15 @@ public final class IndustryModule implements AgentModule {
         final Situation situation;
         final Survey survey;
         final Technology technology;
-        final Survey.Field[] fields;
+        final Ground.Field[] fields;
         final List<Candidate> found = new ArrayList<>();
 
         Prospect(Observation obs, Situation situation) {
             this.obs = obs;
             this.situation = situation;
-            this.survey = new Survey(obs, situation.memory());
+            this.survey = survey(obs, situation);
             this.technology = new Technology(obs, situation.ledger().income(), survey.reusable);
-            this.fields = new Survey.Field[obs.items.size()];
+            this.fields = new Ground.Field[obs.items.size()];
             for (int i = 0; i < fields.length; i++) fields[i] = survey.field(i);
         }
 
@@ -174,7 +182,7 @@ public final class IndustryModule implements AgentModule {
 
         void mine(ItemSpec item) {
             if (begun(Type.MINE, item.name())) return;
-            Survey.Field field = fields[item.index()];
+            Ground.Field field = fields[item.index()];
             BlockSpec drill = technology.drill(item.index());
             Transport transport = technology.transport();
             if (field == null || drill == null || transport == null || !useful(item.index())) return;
@@ -193,7 +201,7 @@ public final class IndustryModule implements AgentModule {
         }
 
         /** A mining line, without designing it. */
-        Supply supply(int item, Survey.Field field, BlockSpec drill, Transport transport, double enough) {
+        Supply supply(int item, Ground.Field field, BlockSpec drill, Transport transport, double enough) {
             double each = 60.0 * drill.size() * drill.size() / drill.drillTicks().get(item);
             double possible = Math.min(config.maxDrills(), field.tiles() / (drill.size() * drill.size()));
             double rate = Math.min(Math.min(enough, transport.conveyor().throughput()), Math.max(0.25, possible) * each);
@@ -389,7 +397,7 @@ public final class IndustryModule implements AgentModule {
             this.goal = goal;
             this.obs = obs;
             this.situation = situation;
-            this.survey = new Survey(obs, situation.memory());
+            this.survey = survey(obs, situation);
             this.technology = new Technology(obs, situation.ledger().income(), survey.reusable);
         }
 

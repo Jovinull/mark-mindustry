@@ -23,7 +23,6 @@ final class TerrainScanner implements Disposable {
     private byte[] ore = {};
     private boolean stale = true;
     private boolean dirty = true;
-    private long version;
     private Terrain snapshot;
 
     private final Cons<TileChangeEvent> onTile = e -> changed(e.tile);
@@ -91,7 +90,8 @@ final class TerrainScanner implements Disposable {
         } else {
             for (int i = 0; i < knownFlags.length; i++) knownFlags[i] |= Terrain.KNOWN;
         }
-        snapshot = new Terrain(width, height, ++version, knownFlags, knownOre);
+        boolean comparable = snapshot != null && snapshot.width == width && snapshot.height == height;
+        snapshot = comparable ? snapshot.changedTo(knownFlags, knownOre) : new Terrain(width, height, 1, knownFlags, knownOre);
         return snapshot;
     }
 

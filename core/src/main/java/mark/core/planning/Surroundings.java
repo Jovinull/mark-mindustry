@@ -6,9 +6,7 @@ import mark.core.contract.Terrain;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -25,13 +23,14 @@ public final class Surroundings {
     /** Tiles that a belt leads into, and those that several do. */
     private final BitSet mouths = new BitSet();
     private final BitSet merges = new BitSet();
-    /** Rotation of each existing belt, by tile. */
-    private final Map<Integer, Integer> belts = new HashMap<>();
+    /** One more than the rotation of each existing belt, by tile. */
+    private final byte[] belts;
 
     private Surroundings(Terrain terrain, Function<String, BlockSpec> blocks, List<Placement> machines) {
         this.terrain = terrain;
         this.blocks = blocks;
         this.machines = List.copyOf(machines);
+        this.belts = new byte[terrain.size()];
         for (Placement machine : machines) {
             BlockSpec spec = blocks.apply(machine.block());
             BlockSpec.Kind kind = spec == null ? BlockSpec.Kind.OTHER : spec.kind();
@@ -41,7 +40,7 @@ public final class Surroundings {
                 || kind == BlockSpec.Kind.BRIDGE && !machine.linked();
             for (int tile : machine.tiles(terrain.width)) occupied.set(tile);
             if (kind == BlockSpec.Kind.CONVEYOR) {
-                if (machine.rotates()) belts.put(terrain.index(machine.x(), machine.y()), machine.rotation());
+                if (machine.rotates()) belts[terrain.index(machine.x(), machine.y())] = (byte) (machine.rotation() + 1);
                 int x = machine.x() + Terrain.DX[machine.rotation()];
                 int y = machine.y() + Terrain.DY[machine.rotation()];
                 if (terrain.inside(x, y)) (mouths.get(terrain.index(x, y)) ? merges : mouths).set(terrain.index(x, y));
@@ -97,13 +96,13 @@ public final class Surroundings {
      * junction can take its place; -1 otherwise.
      */
     public int straightBelt(int tile) {
-        Integer rotation = belts.get(tile);
-        if (rotation == null || besideEmitter.get(tile) || !mouths.get(tile) || merges.get(tile)) return -1;
+        int rotation = belts[tile] - 1;
+        if (rotation < 0 || besideEmitter.get(tile) || !mouths.get(tile) || merges.get(tile)) return -1;
         int x = tile % terrain.width;
         int y = tile / terrain.width;
         if (!terrain.inside(x - Terrain.DX[rotation], y - Terrain.DY[rotation])
             || !terrain.inside(x + Terrain.DX[rotation], y + Terrain.DY[rotation])) return -1;
         int step = Terrain.DX[rotation] + Terrain.DY[rotation] * terrain.width;
-        return rotation.equals(belts.get(tile - step)) && rotation.equals(belts.get(tile + step)) ? rotation : -1;
+        return belts[tile] == belts[tile - step] && belts[tile] == belts[tile + step] ? rotation : -1;
     }
 }
