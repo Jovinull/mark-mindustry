@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -36,6 +37,13 @@ class PolicyChoiceTest {
         PolicyChoice choice = PolicyChoice.from(Path.of("manual"), true);
         assertNull(choice.problem());
         assertEquals(new ManualPolicy().id(), choice.policy().id());
+    }
+
+    @Test
+    void playsWithTheTrainedPolicyOfTheModWhenNothingIsAsked() {
+        PolicyChoice choice = PolicyChoice.from(directory.resolve("absent.json"), false);
+        assertNull(choice.problem());
+        assertInstanceOf(LinearPolicy.class, choice.policy());
     }
 
     @Test

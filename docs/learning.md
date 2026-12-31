@@ -102,7 +102,9 @@ each for machines that stand still, for value that is demolished or lost, and fo
 - **Regressions:** no more refused orders than 1 %, no fewer successes, and no family in which the mean falls by more than
   10 %.
 
-If the goal is missed the result is published as it is, and any new attempt gets new test scenarios.
+If the goal is missed the result is published as it is, and any new attempt gets new test scenarios. That happened: the
+[second attempt](../experiments/phase-1/README.md#second-attempt) had new maps for training, validation and test. The
+results of both are in [experiments](experiments.md).
 
 ## Doing it yourself
 

@@ -31,8 +31,10 @@ It does not defend itself, fight, produce units or choose sectors yet. See the [
 A policy gives a score to every project from 29 general features, such as how scarce the product is, what it costs and
 how long it takes. **Its weights are learned** by the cross-entropy method from thousands of matches of half an hour, on
 generated maps that change every generation. Policies are chosen on a second set of maps and judged once on a third.
-[How the agent learns](docs/learning.md) explains the method, and [experiments](docs/experiments.md) reports how the
-learned policy compares with one written by hand.
+[How the agent learns](docs/learning.md) explains the method.
+
+Training more than doubles the result of the policy it starts from and brings it to the level of one written by hand, but
+not the 10 % above it that was the goal. [Experiments](docs/experiments.md) has the numbers.
 
 How to build is not learned. A hierarchical task network breaks projects down, Dijkstra's algorithm finds routes, and
 searches place drills, factories and power nodes. The learned policy runs in microseconds, with no network and no graphics

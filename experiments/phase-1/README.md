@@ -6,7 +6,7 @@ The scenarios were committed before training began, and the policies before the 
 | --- | --- |
 | `validation.json`, `validation-2.json` | 27 and 54 scenarios that select the policy, three and six of each family |
 | `test.json`, `test-2.json` | 36 and 72 scenarios for the final comparisons, four and eight of each family, each played once after everything else is frozen |
-| `policies/` | what training produced, chosen on the validation scenarios and frozen before the test: `initial.json` (all weights zero), `random.json` (best of random search) and `cem.json` (best of the cross-entropy method) |
+| `policies/` | what training produced, chosen on the validation scenarios and frozen before the test: `initial.json` (all weights zero), `random.json` (best of random search), `cem.json` (best of the cross-entropy method) and `cem-2.json` (best of the second attempt, the one that comes with the mod) |
 
 Each scenario carries the SHA-256 of its map. The laboratory draws the map again from its family and seed and refuses to
 play it if the digest differs.
