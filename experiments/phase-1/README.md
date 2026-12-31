@@ -47,6 +47,22 @@ scripts/train.sh runs/cem-2    method=cem    seed=2 start=experiments/phase-1/po
 scripts/train.sh runs/random-2 method=random seed=2 batches=2 generations=7 validateEach=1 validation=6 firstMap=2000
 ```
 
+### What goes to the second test
+
+Mean reward on the 54 validation scenarios, commit `f3f8729`:
+
+| Method | First attempt | Second attempt | Goes to the test |
+| --- | --- | --- | --- |
+| Cross-entropy | 52.2, `policies/cem.json` | **52.9**, `policies/cem-2.json` | the second |
+| Random search | **51.2**, `policies/random.json` | 44.4 | the first |
+
+The manual policy has 48.7. The verdict compares `cem-2.json` with it, by the same rules as the first test. The policy before
+training and `cem.json` play too, only to describe what the training and the second attempt changed.
+
+```sh
+scripts/evaluate.sh runs/test-2 experiments/phase-1/test-2.json manual experiments/phase-1/policies/{initial,random,cem,cem-2}.json
+```
+
 ## Maps of the game
 
 The generated scenarios of the test are new, but they come from the same generator as those of the training. As a further
