@@ -1,6 +1,7 @@
 # Experiment definitions, phase 1
 
-The scenarios were committed before training began, and the policies before the test. How they are used is in [how the agent learns](../../docs/learning.md).
+The scenarios were committed before training began, and the policies before the test. How they are used is in [how the
+agent learns](../../docs/learning.md).
 
 | File | Contents |
 | --- | --- |
@@ -23,10 +24,11 @@ scripts/train.sh runs/random method=random seed=1 population=32 elites=8 generat
 The first test missed the goal: 4.9 % above the manual policy instead of 10 %, and no better than random search. That
 result stands. Its maps can no longer judge anything, for they have been looked at.
 
-The training records show why it stopped improving. From the seventh generation on, the policies of a generation differed
-from each other by no more than the noise of judging each on nine maps. The second attempt gives every policy more maps and
-searches around the best one again. The agent, the features, the reward, the measure, the goal and the rules of the
-comparison stay the same. This text was committed before the attempt began.
+The training records show why it stopped improving. From about the eighth generation on, half or more of the difference
+between the policies of most generations was the noise of judging each on nine maps. The second attempt gives every
+policy more maps and searches around the best one again. The agent, the features, the reward, the measure, the goal and
+the rules of the comparison stay the same. This text was committed before the attempt began; the sentence about the
+noise was made more exact afterwards.
 
 | | First attempt | Second attempt |
 | --- | --- | --- |
@@ -38,8 +40,8 @@ comparison stay the same. This text was committed before the attempt began.
 | Test | `test.json`, 36 scenarios | `test-2.json`, 72 new scenarios |
 
 Random search goes on drawing from its first distribution, and its best policy of both attempts, by the 54 validation
-scenarios, goes to the test. The cross-entropy method is treated the same way, so it may keep the policy it started from.
-There is no third attempt in this phase. Whatever the second test says is reported next to the first.
+scenarios, goes to the test. The cross-entropy method is treated the same way, so it may keep the policy it started
+from. There is no third attempt in this phase. Whatever the second test says is reported next to the first.
 
 ```sh
 scripts/train.sh runs/cem-2    method=cem    seed=2 start=experiments/phase-1/policies/cem.json spread=0.5 \
@@ -56,8 +58,8 @@ Mean reward on the 54 validation scenarios, commit `f3f8729`:
 | Cross-entropy | 52.2, `policies/cem.json` | **52.9**, `policies/cem-2.json` | the second |
 | Random search | **51.2**, `policies/random.json` | 44.4 | the first |
 
-The manual policy has 48.7. The verdict compares `cem-2.json` with it, by the same rules as the first test. The policy before
-training and `cem.json` play too, only to describe what the training and the second attempt changed.
+The manual policy has 48.7. The verdict compares `cem-2.json` with it, by the same rules as the first test. The policy
+before training and `cem.json` play too, only to describe what the training and the second attempt changed.
 
 ```sh
 scripts/evaluate.sh runs/test-2 experiments/phase-1/test-2.json manual experiments/phase-1/policies/{initial,random,cem,cem-2}.json
@@ -65,10 +67,11 @@ scripts/evaluate.sh runs/test-2 experiments/phase-1/test-2.json manual experimen
 
 ## Maps of the game
 
-The generated scenarios of the test are new, but they come from the same generator as those of the training. As a further
-check, the policies also play the maps that ship with the game, which people drew. `game-maps.txt` holds every one of them
-that has no enemy buildings and has copper, lead, sand and coal within reach, a rule that looks at no result of a policy in
-this match. Waves are off, as in all scenarios of this phase. This check decides nothing: it is reported whatever it says.
+The generated scenarios of the test are new, but they come from the same generator as those of the training. As a
+further check, the policies also play the maps that ship with the game, which people drew. `game-maps.txt` holds every
+one of them that has no enemy buildings and has copper, lead, sand and coal within reach, a rule that looks at no result
+of a policy in this match. Waves are off, as in all scenarios of this phase. This check decides nothing: it is reported
+whatever it says.
 
 ```sh
 scripts/lab.sh episode runs/game manual 30 $(sed 's/^/map:/' experiments/phase-1/game-maps.txt)
