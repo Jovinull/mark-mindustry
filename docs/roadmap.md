@@ -5,7 +5,7 @@ Each phase ends with measured results, and the next one starts only after they a
 | Phase | Goal | Done when |
 | --- | --- | --- |
 | 0. Foundation (done) | Safe integration and one autonomous skill: a working resource line | Real flow to the core on unseen maps and in the campaign's first sector |
-| **1. Economy** (current) | Several resources, simple factories (graphite, silicon), power, repairs, and a learned policy that chooses what comes next | A growing economy for 30 minutes without help on several maps, and a trained policy compared with a manual one on maps never played |
+| 1. Economy (done, under review) | Several resources, simple factories (graphite, silicon), power, repairs, and a learned policy that chooses what comes next | A growing economy for 30 minutes without help on several maps, and a trained policy compared with a manual one on maps never played |
 | 2. Survival | Turrets with ammunition, repair, reaction to waves | Holds a sector against its waves until capture |
 | 3. Campaign | Research order, launch pads, choice of sectors | Captures the first sectors of Serpulo without help |
 | 4. Combat | Unit factories, escorts, attacks on bases | Wins attack maps |
